@@ -24,6 +24,7 @@
   "api_admin_getBrochures": "adminGetBrochures",
   "api_admin_upsertBrochure": "adminUpsertBrochure",
   "api_admin_uploadCoverImage": "adminUploadCoverImage",
+  "api_admin_uploadCoverImageSb": "adminUploadCoverImageSb",
   "api_admin_restock": "adminRestock",
   "api_admin_toggleBrochureStatus": "adminToggleBrochureStatus",
   "api_admin_renameBrochure": "adminRenameBrochure",
@@ -63,6 +64,7 @@
   "api_admin_restoreBackup": "adminRestoreBackup",
   "api_admin_resetData": "adminResetData",
   "api_admin_adjustStock": "adminAdjustStock",
+  "api_admin_verify": "adminVerify",
   "api_admin_exportBackup": "adminExportBackup"
 };
   var TIMEOUT_MS = 90000;
@@ -187,9 +189,14 @@
     var p;
     if (backend() === 'sb') {
       if (action === 'adminUploadCoverImage') {
-        return Promise.reject(new Error('โหมด Supabase ยังไม่รองรับอัปโหลดรูปปกในหน้านี้ กรุณาวางลิงก์รูปแทน (ช่อง URL รูปปก)'));
-      }
-      p = callSbAuth(action, params);
+        // รูปปกเก็บใน Google Drive (โฟลเดอร์ Brochure Cover Images) ผ่าน Apps Script — ตรวจสิทธิ์ด้วย token เซสชันจาก Supabase
+        var up = params || {};
+        p = callSbAuth('adminVerify', { adminUsername: up.adminUsername, adminPassword: up.adminPassword }).then(function () {
+          var tok = loadTok(up.adminUsername);
+          if (!tok) throw new Error('เซสชันหมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่');
+          return callApps('adminUploadCoverImageSb', { adminToken: tok, base64Data: up.base64Data, mimeType: up.mimeType, filename: up.filename });
+        });
+      } else p = callSbAuth(action, params);
     } else p = callApps(action, params);
     return p.catch(function (e) { throw mapNetErr(e); });
   }
