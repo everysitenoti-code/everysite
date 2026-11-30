@@ -2993,17 +2993,43 @@
       });
   }
 
+  // ย่อรูปก่อนอัปโหลด (ด้านยาวสุดไม่เกิน 1000px, JPEG) ให้ไฟล์เล็กและโหลดเร็วบนมือถือ — ถ้าย่อไม่สำเร็จจะส่งไฟล์เดิม
+  function shrinkImageFile_(file) {
+    return new Promise(function (resolve) {
+      const fallback = function () {
+        const r = new FileReader();
+        r.onload = function () { resolve({ base64: String(r.result).split(',')[1], mime: file.type, name: file.name }); };
+        r.readAsDataURL(file);
+      };
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { fallback(); return; }   // GIF ฯลฯ ส่งตามเดิม
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        try {
+          const MAX = 1000, sc = Math.min(1, MAX / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * sc)), h = Math.max(1, Math.round(img.height * sc));
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+          const data = cv.toDataURL('image/jpeg', 0.86);
+          URL.revokeObjectURL(url);
+          resolve({ base64: data.split(',')[1], mime: 'image/jpeg', name: String(file.name || 'cover').replace(/\.[^.]+$/, '') + '.jpg' });
+        } catch (e) { URL.revokeObjectURL(url); fallback(); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); fallback(); };
+      img.src = url;
+    });
+  }
+
   function uploadCoverImage() {
     const fileInput = document.getElementById('brCoverFile');
     const file = fileInput.files[0];
     const statusEl = document.getElementById('coverUploadStatus');
     if (!file) { showToast('กรุณาเลือกไฟล์รูปก่อน'); return; }
-    if (file.size > 5 * 1024 * 1024) { showToast('ไฟล์รูปใหญ่เกินไป (จำกัด 5MB)'); return; }
+    if (file.size > 10 * 1024 * 1024) { showToast('ไฟล์รูปใหญ่เกินไป (จำกัด 10MB)'); return; }
 
-    statusEl.textContent = 'กำลังอัปโหลด...';
-    const reader = new FileReader();
-    reader.onload = function () {
-      const base64 = reader.result.split(',')[1];
+    statusEl.textContent = 'กำลังเตรียมรูป...';
+    shrinkImageFile_(file).then(function (img) {
+      if (img.base64.length > 3 * 1024 * 1024) { statusEl.textContent = ''; showToast('ไฟล์รูปใหญ่เกินไป กรุณาย่อรูปก่อน'); return; }
+      statusEl.textContent = 'กำลังอัปโหลด...';
       gasRun
         .withSuccessHandler(function (res) {
           document.getElementById('brCoverUrl').value = res.url;
@@ -3015,10 +3041,9 @@
         })
         .api_admin_uploadCoverImage({
           adminUsername: adminUsername, adminPassword: adminPassword,
-          base64Data: base64, mimeType: file.type, filename: file.name
+          base64Data: img.base64, mimeType: img.mime, filename: img.name
         });
-    };
-    reader.readAsDataURL(file);
+    });
   }
 
   // ===================== REPORTS =====================
