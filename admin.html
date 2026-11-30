@@ -673,6 +673,7 @@
             <option value="inactive">ปิดการแจก</option>
             <option value="coming_soon">🕐 เร็วๆ นี้ (ยังไม่เปิดเบิก)</option>
             <option value="discontinued">⛔ เลิกจำหน่าย</option>
+            <option value="instock">📦 มีสต็อก (เหลือมากกว่า 0 ใบ)</option>
             <option value="out">หมดสต็อก (ไม่พอเบิก)</option>
             <option value="low">ใกล้หมด (≤ ค่าเตือน)</option>
           </select>
@@ -2669,6 +2670,7 @@
       if (f === 'inactive') return b.status === 'inactive';
       if (f === 'coming_soon') return b.status === 'coming_soon';
       if (f === 'discontinued') return b.status === 'discontinued';
+      if (f === 'instock') return (Number(b.stockQty) || 0) > 0;
       if (f === 'out') return isOutOfStock_(b);
       if (f === 'low') return isLowStock_(b);
       return true;
