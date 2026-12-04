@@ -93,6 +93,12 @@
     .order-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
     .order-id { font-size: 11.5px; color: var(--text-mute); }
     .order-user { font-size: 14px; font-weight: 700; color: var(--navy); }
+    .dlv-badge { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+    .dlv-delivery { background: #e0ecff; color: #0b3d91; }
+    .dlv-self { background: #fff0d6; color: #b45f00; }
+    .order-card.is-delivery { border-left: 5px solid #1d5fd1; }
+    .order-card.is-self { border-left: 5px solid #e08a1c; background: #fffaf1; }
+    .order-top-right { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .status-badge { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; white-space: nowrap; }
     .status-pending { background: #fff3d6; color: var(--warn-orange); }
     .status-preparing { background: #e0ecff; color: var(--navy); }
@@ -606,6 +612,11 @@
             <option value="เตรียมเอกสาร">เตรียมเอกสาร</option>
             <option value="จัดส่งแล้ว">จัดส่งแล้ว</option>
             <option value="ยกเลิกคำขอ">ยกเลิกคำขอ</option>
+          </select>
+          <select class="field-select" id="filterDelivery" title="กรองตามวิธีรับของ">
+            <option value="">ทุกรูปแบบ (จัดส่ง + รับเอง)</option>
+            <option value="delivery">🚚 เฉพาะจัดส่ง</option>
+            <option value="self">🏪 เฉพาะรับด้วยตัวเอง</option>
           </select>
           <input class="field-input" id="filterUserCode" placeholder="รหัสฝ่ายขาย (ไม่บังคับ)" onkeydown="if(event.key==='Enter'){searchOrders();}">
         </div>
@@ -2383,6 +2394,7 @@
     lastOrderSearch = {
       status: status === 'all' ? '' : status,
       userCode: document.getElementById('filterUserCode').value.trim(),
+      deliveryType: document.getElementById('filterDelivery').value,
       dateFrom: document.getElementById('filterDateFrom').value,
       dateTo: document.getElementById('filterDateTo').value
     };
@@ -2432,6 +2444,7 @@
         adminUsername: adminUsername, adminPassword: adminPassword,
         status: lastOrderSearch.status,
         userCode: lastOrderSearch.userCode,
+        deliveryType: lastOrderSearch.deliveryType,
         dateFrom: lastOrderSearch.dateFrom,
         dateTo: lastOrderSearch.dateTo,
         offset: ordersOffset, limit: ORDERS_PAGE_SIZE
@@ -2481,17 +2494,21 @@
       const checkbox = o.status === 'รอตรวจสอบ'
         ? '<input type="checkbox" style="margin-right:8px;" onchange="toggleSelectOrder(\'' + o.orderId + '\', this.checked)" ' + (selectedOrderIds[o.orderId] ? 'checked' : '') + '>'
         : '';
+      const isSelf = o.deliveryType === 'self';
       const card = document.createElement('div');
-      card.className = 'order-card';
+      card.className = 'order-card ' + (isSelf ? 'is-self' : 'is-delivery');
       card.innerHTML =
         '<div class="order-top">' +
           '<div>' + checkbox + '<span class="order-user">' + o.userName + '</span> <span class="order-id">(' + o.userCode + ')</span>' +
             '<button class="mini-btn" title="คัดลอกรหัส" onclick="copyText(\'' + o.userCode + '\')">📋 คัดลอก</button>' +
             '<button class="mini-btn accent" title="ดูโควต้าคงเหลือทันที" onclick="peekQuota(\'' + o.userCode + '\')">🔎 โควต้า</button></div>' +
-          '<span class="status-badge ' + (STATUS_CLASS[o.status] || '') + '">' + o.status + '</span>' +
+          '<div class="order-top-right">' +
+            '<span class="dlv-badge ' + (isSelf ? 'dlv-self' : 'dlv-delivery') + '">' + (isSelf ? '🏪 รับเอง' : '🚚 จัดส่ง') + '</span>' +
+            '<span class="status-badge ' + (STATUS_CLASS[o.status] || '') + '">' + o.status + '</span>' +
+          '</div>' +
         '</div>' +
-        '<div class="order-meta">#' + o.orderId + ' • ' + (o.timestamp || '') + ' • ' + o.userBranch + ' • ' + (o.deliveryType === 'self' ? 'รับด้วยตัวเอง' : 'จัดส่ง') + ' • โทร ' + o.phone + '</div>' +
-        '<div class="order-meta">ที่อยู่: ' + o.address + '</div>' +
+        '<div class="order-meta">#' + o.orderId + ' • ' + (o.timestamp || '') + ' • ' + o.userBranch + ' • โทร ' + o.phone + '</div>' +
+        (isSelf ? '<div class="order-meta">ฝ่ายขายมารับเองที่สำนักงาน (ไม่ต้องจัดส่ง)</div>' : '<div class="order-meta">ที่อยู่: ' + o.address + '</div>') +
         '<div class="order-items">' + itemsText + '</div>' +
         '<div class="order-actions">' + actions + '</div>';
       wrap.appendChild(card);
@@ -3179,6 +3196,7 @@
   function viewUserOrders(code) {
     document.getElementById('filterUserCode').value = code;
     document.getElementById('filterStatus').value = 'all';
+    document.getElementById('filterDelivery').value = '';
     document.getElementById('filterDateFrom').value = '';
     document.getElementById('filterDateTo').value = '';
     switchTab('orders');
@@ -3201,6 +3219,7 @@
         adminUsername: adminUsername, adminPassword: adminPassword,
         status: lastOrderSearch.status,
         userCode: lastOrderSearch.userCode,
+        deliveryType: lastOrderSearch.deliveryType,
         dateFrom: lastOrderSearch.dateFrom,
         dateTo: lastOrderSearch.dateTo
       });
@@ -3377,7 +3396,9 @@
   function printShippingLabels() {
     fetchOrdersForExport('printLabelBtn', 'กำลังเตรียม...', function (orders, res) {
       const list = orders.filter(function (o) { return o.deliveryType !== 'self'; });
-      if (list.length === 0) { showToast('ไม่มีคำขอแบบ "จัดส่ง" ตามเงื่อนไขที่เลือก'); return; }
+      const skipped = orders.length - list.length;
+      if (list.length === 0) { showToast('ไม่มีคำขอแบบ "จัดส่ง" ตามเงื่อนไขที่เลือก (มีแต่รับเอง ' + skipped + ' รายการ)'); return; }
+      if (skipped > 0) showToast('พิมพ์เฉพาะแบบจัดส่ง ' + list.length + ' ป้าย • ข้ามรายการรับเอง ' + skipped + ' รายการ');
       const sender = res.sender || {};
       if (!(sender.dept || sender.company || sender.address || sender.contact)) {
         showToast('ยังไม่ได้ตั้งข้อมูลผู้ส่ง (ตั้งค่า → ข้อมูลผู้ส่ง) — พิมพ์เฉพาะส่วนผู้รับไปก่อน');
