@@ -625,6 +625,7 @@
           <select class="field-select" id="labelSize" onchange="saveLabelOpts()">
             <option value="half">ครึ่ง A4 (2 ป้าย/แผ่น)</option>
             <option value="quarter">1 ใน 4 A4 (4 ป้าย/แผ่น)</option>
+            <option value="rows4">4 ป้ายเรียงลงมา — ผู้ส่งซ้าย / ผู้รับขวา (A4 แนวตั้ง)</option>
             <option value="full">เต็ม A4 (1 ป้าย/แผ่น)</option>
           </select>
           <label><input type="checkbox" id="labelShowOrg" checked onchange="saveLabelOpts()"> แสดงตำแหน่ง/สาขาผู้รับ</label>
@@ -3258,7 +3259,9 @@
   const LABEL_LAYOUT = {
     half:    { cols: 1, h: 136, sc: 1,    name: 'ครึ่ง A4' },
     full:    { cols: 1, h: 281, sc: 1.35, name: 'เต็ม A4' },
-    quarter: { cols: 2, h: 136, sc: 0.68, name: '1 ใน 4 A4' }
+    quarter: { cols: 2, h: 136, sc: 0.68, name: '1 ใน 4 A4' },
+    // A4 แนวตั้ง 4 ป้ายเรียงลงมา: ผู้ส่งอยู่ซ้าย ผู้รับอยู่ขวา (แต่ละป้ายเป็นแถบแนวนอน)
+    rows4:   { cols: 1, h: 66,  sc: 0.72, name: '4 ป้ายเรียงลงมา (ผู้รับขวา)', side: true }
   };
 
   function getLabelOpts() {
@@ -3309,7 +3312,7 @@
       const nameLine = (opt.showOrg && o.userPosition ? escHtml(o.userPosition) + ' ' : '') + escHtml(withKhun(o.recipientName));
       const items = opt.showItems
         ? '<div class="items">รายการ: ' + o.items.map(function (it) { return escHtml(it.brochureName) + ' × ' + escHtml(it.qty); }).join(' , ') + '</div>' : '';
-      return '<div class="label">' +
+      return '<div class="label' + (lay.side ? ' side' : '') + '">' +
         '<div class="top">' + senderHtml + bannerHtml + problemHtml + '</div>' +
         '<div class="recipient"><div class="tag">ผู้รับ</div>' +
           '<div class="r-name">' + nameLine + '</div>' +
@@ -3342,6 +3345,15 @@
       '.r-tel{font-size:1.2em;font-weight:700;margin-top:.2em}' +
       '.items{font-size:.8em;color:#444;margin-top:.4em;line-height:1.35}' +
       '.foot{font-size:.7em;color:#888;text-align:right}' +
+      (lay.side
+        ? '.sheet{gap:3mm}.label.side{display:grid;grid-template-columns:41% 1fr;column-gap:5mm;justify-content:normal;padding:4mm 5mm;position:relative}' +
+          '.label.side .top{border-right:1px solid #aaa;padding-right:4mm;min-width:0;display:flex;flex-direction:column;justify-content:center}' +
+          '.label.side .banner{margin:.5em 0 .3em;max-width:100%;width:auto;font-size:1.05em;padding:.2em .6em}' +
+          '.label.side .problem{text-align:left;font-size:.8em}' +
+          '.label.side .recipient{border-top:0;padding-top:0;min-width:0;display:flex;flex-direction:column;justify-content:center}' +
+          '.label.side .r-name{font-size:1.35em}.label.side .r-addr,.label.side .r-tel{font-size:1.15em}' +
+          '.label.side .foot{position:absolute;right:5mm;bottom:2mm}'
+        : '') +
       '.bar{padding:8px 12px;background:#0e2a5e;color:#fff;font:13px Sarabun,sans-serif}@media print{.bar{display:none}}';
 
     const barText = autoPrint
