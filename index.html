@@ -212,6 +212,19 @@
     .cart-line { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .cart-line-name { font-size: 13.5px; font-weight: 500; }
     .cart-line-sub { font-size: 11.5px; color: var(--text-mute); }
+    .cart-sum { margin: 12px 0 4px; padding: 12px 14px; border-radius: 14px; background: #f1f6ff; border: 1px solid #d3e1fb; }
+    .cart-sum-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13.5px; font-weight: 700; color: var(--navy); }
+    .cart-sum-total small { font-size: 12px; font-weight: 500; color: var(--text-mute); }
+    .cart-q { margin-top: 10px; }
+    .cart-q-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-main); margin-bottom: 4px; }
+    .cart-q-head b { font-weight: 700; }
+    .cart-q-bar { position: relative; height: 9px; border-radius: 99px; background: #dbe5f6; overflow: hidden; display: flex; }
+    .cart-q-used { background: #8da3c9; height: 100%; }
+    .cart-q-new { background: var(--red); height: 100%; }
+    .cart-q-foot { font-size: 11.5px; color: var(--text-mute); margin-top: 3px; }
+    .cart-more { margin-top: 10px; padding: 8px 10px; border-radius: 10px; font-size: 13px; font-weight: 700; text-align: center; background: #e1f7ea; color: #1e7a48; }
+    .cart-more.low { background: #fff3d6; color: #a86500; }
+    .cart-more.none { background: #fde3e5; color: #b3202b; }
     .field-label { font-size: 13px; font-weight: 600; margin: 14px 0 6px; color: var(--navy); }
     .field-input, .field-textarea { width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 14px; font-family: inherit; }
     .field-textarea { min-height: 70px; resize: vertical; }
@@ -596,6 +609,7 @@
     <p class="modal-title">ตะกร้าเบิกของ <button class="modal-close" onclick="closeCartModal()">✕</button></p>
 
     <div id="cartLines"></div>
+    <div class="cart-sum hidden" id="cartSummary"></div>
 
     <p class="field-label">วิธีรับของ</p>
     <div class="radio-group">
@@ -1080,6 +1094,46 @@
         '</div>';
       wrap.appendChild(line);
     });
+    renderCartSummary();
+  }
+
+  // สรุปยอดในตะกร้า + โควต้า (เดือนนี้/ปีนี้) ว่าเบิกครั้งนี้เท่าไหร่ เหลือเท่าไหร่ และเพิ่มได้อีกสูงสุดกี่ใบ
+  function renderCartSummary() {
+    const box = document.getElementById('cartSummary');
+    const ids = Object.keys(cart);
+    if (!box || !currentUser || !currentUser.quota || ids.length === 0) { if (box) box.classList.add('hidden'); return; }
+    const fmt = function (n) { return String(Math.round(n * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+    let units = 0, pieces = 0;
+    ids.forEach(function (id) {
+      const b = brochureList.find(function (x) { return x.brochureId === id; });
+      if (!b) return;
+      units += cart[id]; pieces += cart[id] * b.unitStep;
+    });
+    const w = calcCartWeightedTotal();               // โควต้าที่คำขอนี้จะใช้ (ถ่วงน้ำหนักแล้ว)
+    const q = currentUser.quota;
+    const meter = function (title, quota, used, remaining) {
+      const left = remaining - w;
+      const usedPct = quota > 0 ? Math.min(100, used / quota * 100) : 100;
+      const newPct = quota > 0 ? Math.min(100 - usedPct, w / quota * 100) : 0;
+      return '<div class="cart-q">' +
+        '<div class="cart-q-head"><span>' + title + '</span><span>เบิกครั้งนี้ <b>' + fmt(w) + '</b> ใบ • เหลือหลังเบิก <b>' + fmt(left) + '</b> ใบ</span></div>' +
+        '<div class="cart-q-bar"><div class="cart-q-used" style="width:' + usedPct + '%"></div><div class="cart-q-new" style="width:' + newPct + '%"></div></div>' +
+        '<div class="cart-q-foot">ใช้ไปแล้ว ' + fmt(used) + ' • ก่อนเบิกเหลือ ' + fmt(remaining) + ' จาก ' + fmt(quota) + ' ใบ</div></div>';
+    };
+    const minRem = Math.min(q.monthlyRemaining, q.annualRemaining);
+    const more = Math.max(0, minRem - w);
+    const bound = q.monthlyRemaining <= q.annualRemaining ? 'โควต้ารายเดือน' : 'โควต้ารายปี';
+    const cls = more <= 0 ? 'none' : (more <= Math.max(10, minRem * 0.2) ? 'low' : '');
+    const moreText = more <= 0
+      ? 'ครบโควต้าแล้ว — เพิ่มไม่ได้อีก (ติดที่' + bound + ')'
+      : 'ยังเพิ่มได้อีกสูงสุด ' + fmt(more) + ' ใบ (ตาม' + bound + ')';
+    box.innerHTML =
+      '<div class="cart-sum-total"><span>สรุปคำขอนี้: ' + ids.length + ' รายการ • ' + fmt(units) + ' หน่วย • ' + fmt(pieces) + ' ใบ</span>' +
+        (Math.abs(w - pieces) > 0.001 ? '<small>นับเป็นโควต้า ' + fmt(w) + ' ใบ (บางแบบนับโควต้ามากกว่า 1 เท่า)</small>' : '') + '</div>' +
+      meter('โควต้าเดือนนี้', q.monthlyQuota, q.monthlyUsed, q.monthlyRemaining) +
+      meter('โควต้าปีนี้', q.annualQuota, q.annualUsed, q.annualRemaining) +
+      '<div class="cart-more ' + cls + '">' + moreText + '</div>';
+    box.classList.remove('hidden');
   }
 
   function selectDeliveryType(type) {
