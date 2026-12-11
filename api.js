@@ -65,7 +65,12 @@
   "api_admin_resetData": "adminResetData",
   "api_admin_adjustStock": "adminAdjustStock",
   "api_admin_verify": "adminVerify",
-  "api_admin_exportBackup": "adminExportBackup"
+  "api_admin_exportBackup": "adminExportBackup",
+  "api_admin_getExchangeContext": "adminGetExchangeContext",
+  "api_admin_createExchange": "adminCreateExchange",
+  "api_admin_listExchanges": "adminListExchanges",
+  "api_admin_voidExchange": "adminVoidExchange",
+  "api_admin_setExchangeWindow": "adminSetExchangeWindow"
 };
   var TIMEOUT_MS = 90000;
 
