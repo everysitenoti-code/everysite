@@ -1620,6 +1620,10 @@
           items.map(function (it) { return '<div class="h-item"><span>' + escU(it.brochureName) + '</span><span>' + it.qty + ' ใบ</span></div>'; }).join('') +
           '<div class="h-meta">เลขที่คำขอ ' + escU(o.orderId) + '</div>' +
           extra +
+          (o.exchanges || []).map(function (x) {
+            const ln = function (a) { return (a || []).map(function (i) { return escU(i.brochureName) + ' ' + i.qty + ' ใบ'; }).join(', ') || '-'; };
+            return '<div class="h-meta" style="color:#0b3d91;">🔁 แลก/รับคืน ' + escU(x.date) + ' — คืน ' + ln(x.returns) + (x.gives && x.gives.length ? ' → รับใหม่ ' + ln(x.gives) : ' (รับคืนอย่างเดียว)') + '</div>';
+          }).join('') +
           (o.canCancel ? '<button class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="openCancelModal(\'' + o.orderId + '\')">ยกเลิกคำขอ</button>' : '') +
         '</div>';
       wrap.appendChild(card);
