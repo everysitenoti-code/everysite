@@ -93,6 +93,25 @@
     .order-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
     .order-id { font-size: 11.5px; color: var(--text-mute); }
     .order-user { font-size: 14px; font-weight: 700; color: var(--navy); }
+
+    /* ---- แลก/รับคืน ---- */
+    .tab-btn[data-tab="exchange"]::before { content: "🔁"; }
+    .xc-order { border: 2px solid var(--border); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; background: #fff; }
+    .xc-order:hover { border-color: #b8c7e3; }
+    .xc-order.sel { border-color: var(--navy); background: #f3f7ff; }
+    .xc-chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px; margin-left: 4px; }
+    .xc-ok { background: #e1f7ea; color: #1e7a48; } .xc-late { background: #fde3e5; color: #b3202b; } .xc-info { background: #e0ecff; color: #0b3d91; }
+    .xc-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--border); }
+    .xc-row .xc-name { flex: 1 1 200px; font-weight: 600; font-size: 13.5px; }
+    .xc-row .xc-sub { display: block; font-size: 11.5px; color: var(--text-mute); font-weight: 400; }
+    .xc-row .field-input, .xc-row .field-select { width: auto; }
+    .xc-qty { width: 100px !important; text-align: right; }
+    .xc-sum { background: #f1f6ff; border: 1px solid #d3e1fb; border-radius: 14px; padding: 12px 14px; margin: 12px 0; }
+    .xc-sum .xc-line { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; flex-wrap: wrap; }
+    .xc-warn { background: #fff3d6; color: #8a5200; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+    .xc-hist { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+    .xc-hist.void { opacity: .65; background: #fafafa; }
+    .xc-flow { font-size: 13.5px; margin: 6px 0; line-height: 1.7; }
     .dlv-badge { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
     .dlv-delivery { background: #e0ecff; color: #0b3d91; }
     .dlv-self { background: #fff0d6; color: #b45f00; }
@@ -512,6 +531,7 @@
       <div class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">ภาพรวม</div>
       <div class="tab-btn" data-tab="orders" onclick="switchTab('orders')">คำขอเบิก</div>
       <div class="tab-btn" data-tab="quota" onclick="switchTab('quota')">ตรวจโควต้า</div>
+      <div class="tab-btn" data-tab="exchange" onclick="switchTab('exchange')">แลก/รับคืน</div>
       <div class="tab-btn" data-tab="stock" onclick="switchTab('stock')">สต็อก/โบรชัวร์</div>
       <div class="tab-btn" data-tab="dept" onclick="switchTab('dept')">ส่วนงานอื่น</div>
       <div class="tab-btn" data-tab="reports" onclick="switchTab('reports')">รายงาน</div>
@@ -665,6 +685,35 @@
         </div>
         <p class="result-count-text" id="quotaCountText"></p>
         <div id="quotaResults"><p class="empty-state">กรอกรหัส ชื่อ หรือนามสกุล แล้วกด "ค้นหา" เพื่อตรวจโควต้าคงเหลือ</p></div>
+      </div>
+
+      <!-- ---- แลก / รับคืน ---- -->
+      <div id="tab-exchange" class="hidden">
+        <div class="card">
+          <p class="section-title">แลก / รับคืนโบรชัวร์</p>
+          <p class="helper-text" id="xcRuleText" style="margin-bottom:10px;">รับแลกเฉพาะคำขอที่ "จัดส่งแล้ว" • นับโควต้าในเดือนเดิมของคำขอ (โควต้าเดือนปัจจุบันของฝ่ายขายไม่เปลี่ยน) • รับแลกภายใน 60 วันนับจากวันเบิก</p>
+          <div class="filter-row">
+            <input class="field-input" id="xcCode" placeholder="รหัสฝ่ายขาย 8 หลัก หรือ ชื่อ / นามสกุล" onkeydown="if(event.key==='Enter'){xcSearch();}">
+            <button class="btn btn-primary btn-sm" style="flex:0 0 auto;" onclick="xcSearch()">🔍 ค้นหา</button>
+          </div>
+          <div id="xcPickList"></div>
+        </div>
+        <div id="xcWork"></div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <p class="section-title" style="margin:0;">ประวัติการแลก/รับคืน</p>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <select class="field-select" id="xcHistStatus" style="width:auto;" onchange="xcHistLoad(true)">
+                <option value="">ทั้งหมด</option><option value="active">ที่ยังมีผล</option><option value="void">ที่ยกเลิกแล้ว</option>
+              </select>
+              <button class="mini-btn" onclick="xcHistLoad(true)">↻ โหลดใหม่</button>
+              <button class="mini-btn" onclick="xcSetWindow()">⚙ ตั้งจำนวนวันที่รับแลก</button>
+            </div>
+          </div>
+          <p class="helper-text" id="xcHistHint"></p>
+          <div id="xcHistList" style="margin-top:10px;"><p class="empty-state">กำลังโหลด...</p></div>
+          <div id="xcHistMoreWrap" class="hidden" style="text-align:center;"><button class="btn btn-outline btn-sm" onclick="xcHistLoad(false)">โหลดเพิ่ม</button></div>
+        </div>
       </div>
 
       <!-- ---- STOCK ---- -->
@@ -952,6 +1001,19 @@
     <input class="field-input" id="shipCarrier">
     <div class="login-error" id="shipError"></div>
     <button class="btn btn-primary btn-block" style="margin-top:12px;" onclick="submitShip()">บันทึก</button>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ยกเลิกรายการแลก/รับคืน ===================== -->
+<div id="xcVoidOverlay" class="modal-overlay hidden">
+  <div class="modal-sheet">
+    <p class="modal-title">ยกเลิกรายการแลก/รับคืน <button class="modal-close" onclick="closeModal('xcVoidOverlay')">✕</button></p>
+    <p class="helper-text" id="xcVoidInfo" style="margin-top:0;"></p>
+    <p class="helper-text">ระบบจะหักของที่เคยรับคืนออกจากสต็อก และคืนของที่เคยให้ไป ส่วนโควต้ากลับเป็นเหมือนก่อนแลก</p>
+    <p class="field-label">เหตุผล *</p>
+    <textarea class="field-textarea" id="xcVoidReason" maxlength="200"></textarea>
+    <div class="login-error" id="xcVoidError"></div>
+    <button class="btn btn-red btn-block" style="margin-top:12px;" onclick="xcSubmitVoid()">ยืนยันยกเลิกรายการ</button>
   </div>
 </div>
 
@@ -1436,15 +1498,267 @@
     document.querySelectorAll('.tab-btn').forEach(function (el) {
       el.classList.toggle('active', el.dataset.tab === tab);
     });
-    ['dashboard', 'orders', 'quota', 'stock', 'dept', 'reports', 'settings', 'import', 'admins', 'backup'].forEach(function (t) {
+    ['dashboard', 'orders', 'quota', 'exchange', 'stock', 'dept', 'reports', 'settings', 'import', 'admins', 'backup'].forEach(function (t) {
       document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
     });
     if (tab === 'dashboard') { loadDashboard(); loadInsights(false); }
+    if (tab === 'exchange') xcOpen();
     if (tab === 'stock') loadStock();
     if (tab === 'dept') searchDept();
     if (tab === 'settings') { loadSettings(); loadBranchRegions(); }
     if (tab === 'admins') loadAdmins();
     if (tab === 'backup') loadBackups();
+  }
+
+  // ===================== แลก / รับคืนโบรชัวร์ =====================
+  let xc = { ctx: null, orderId: '', rets: {}, gives: [], preview: null, override: false, cond: false, reason: '', seq: 0, timer: null, busy: false };
+  let xcHist = { offset: 0, limit: 20, voidId: '' };
+  let xcWindowDays = 60;
+
+  function xcFmt(n) { return String(Math.round(Number(n || 0) * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function xcAuth(extra) { return Object.assign({ adminUsername: adminUsername, adminPassword: adminPassword }, extra || {}); }
+  function xcSetWindowText() {
+    document.getElementById('xcRuleText').textContent = 'รับแลกเฉพาะคำขอที่ "จัดส่งแล้ว" • นับโควต้าในเดือนเดิมของคำขอ (โควต้าเดือนปัจจุบันของฝ่ายขายไม่เปลี่ยน) • รับแลกภายใน ' + xcWindowDays + ' วันนับจากวันเบิก';
+  }
+
+  function xcOpen() { xcHistLoad(true); }
+
+  function xcFromOrder(orderId, code) {
+    switchTab('exchange');
+    document.getElementById('xcCode').value = code;
+    xcLoad(code, orderId);
+  }
+
+  function xcSearch() {
+    const v = document.getElementById('xcCode').value.trim();
+    const list = document.getElementById('xcPickList');
+    if (!v) { showToast('กรุณากรอกรหัส หรือชื่อ/นามสกุลฝ่ายขาย'); return; }
+    if (/^\d{8}$/.test(v)) { list.innerHTML = ''; xcLoad(v, ''); return; }
+    list.innerHTML = '<p class="empty-state">กำลังค้นหา...</p>';
+    const find = function (field, next) {
+      const q = xcAuth(); q[field] = v;
+      gasRun
+        .withSuccessHandler(function (res) {
+          if ((!res.users || res.users.length === 0) && next) { next(); return; }
+          xcRenderPick(res.users || [], !!res.truncated);
+        })
+        .withFailureHandler(function (err) { list.innerHTML = '<p class="empty-state" style="color:var(--red);">' + escHtml(errMsg(err)) + '</p>'; })
+        .api_admin_searchUserQuota(q);
+    };
+    find('firstname', function () { find('lastname', null); });
+  }
+  function xcRenderPick(users, truncated) {
+    const list = document.getElementById('xcPickList');
+    if (!users.length) { list.innerHTML = '<p class="empty-state">ไม่พบฝ่ายขายที่ตรงกับคำค้น</p>'; return; }
+    list.innerHTML = '<p class="helper-text" style="margin:8px 0 4px;">พบ ' + users.length + ' คน' + (truncated ? ' (พิมพ์ให้เจาะจงขึ้นเพื่อกรอง)' : '') + ' — กดเลือกคนที่ต้องการ</p>' +
+      users.map(function (u) {
+        return '<div class="xc-order" onclick="xcPickUser(\'' + escHtml(u.code) + '\')"><b>' + escHtml(u.name) + '</b> <span class="order-id">(' + escHtml(u.code) + ')</span>' +
+          '<div class="helper-text">' + escHtml(u.position) + ' • ' + escHtml(u.branch) + '</div></div>';
+      }).join('');
+  }
+  function xcPickUser(code) { document.getElementById('xcCode').value = code; document.getElementById('xcPickList').innerHTML = ''; xcLoad(code, ''); }
+
+  function xcLoad(code, preOrderId) {
+    const work = document.getElementById('xcWork');
+    work.innerHTML = '<div class="card"><p class="empty-state">กำลังโหลดข้อมูล...</p></div>';
+    gasRun
+      .withSuccessHandler(function (res) {
+        xc = { ctx: res, orderId: '', rets: {}, gives: [], preview: null, override: false, cond: false, reason: '', seq: 0, timer: null, busy: false };
+        xcWindowDays = res.windowDays || 60; xcSetWindowText();
+        if (preOrderId && (res.orders || []).some(function (o) { return o.orderId === preOrderId; })) xc.orderId = preOrderId;
+        xcRender();
+        xcHistLoad(true);
+      })
+      .withFailureHandler(function (err) { work.innerHTML = '<div class="card"><p class="empty-state" style="color:var(--red);">' + escHtml(errMsg(err)) + '</p></div>'; })
+      .api_admin_getExchangeContext(xcAuth({ code: code }));
+  }
+
+  function xcOrder() { return (xc.ctx && xc.ctx.orders || []).find(function (o) { return o.orderId === xc.orderId; }) || null; }
+  function xcBroch(id) { return ((xc.ctx && xc.ctx.brochures) || []).find(function (b) { return b.brochureId === id; }) || null; }
+
+  function xcRender() {
+    const work = document.getElementById('xcWork');
+    if (!xc.ctx) { work.innerHTML = ''; return; }
+    const c = xc.ctx, u = c.user, q = c.quota;
+    let h = '<div class="card"><div class="quota-name">' + escHtml(u.name) + ' <span class="order-id">(' + escHtml(u.code) + ')</span></div>' +
+      '<div class="quota-sub">' + escHtml(u.position) + ' • ' + escHtml(u.branch) + '</div>' +
+      (q ? '<div class="helper-text" style="margin-top:4px;">โควต้าเดือนนี้เหลือ ' + xcFmt(q.monthlyRemaining) + ' / ' + xcFmt(q.monthlyQuota) + ' ใบ • ทั้งปีเหลือ ' + xcFmt(q.annualRemaining) + ' / ' + xcFmt(q.annualQuota) + ' ใบ</div>' : '') +
+      '<p class="field-label" style="margin-top:14px;">1) เลือกคำขอที่ฝ่ายขายนำของมาคืน (เฉพาะที่ "จัดส่งแล้ว")</p>';
+    if (!c.orders.length) {
+      h += '<p class="empty-state">ฝ่ายขายคนนี้ไม่มีคำขอที่ "จัดส่งแล้ว" ให้แลก/รับคืน</p>';
+    } else {
+      h += c.orders.map(function (o) {
+        const items = o.items.map(function (i) { return escHtml(i.name) + ' ' + xcFmt(i.ordered) + (i.given ? ' (+แลกมา ' + xcFmt(i.given) + ')' : '') + (i.returned ? ' (คืนแล้ว ' + xcFmt(i.returned) + ')' : ''); }).join(' • ');
+        return '<div class="xc-order ' + (o.orderId === xc.orderId ? 'sel' : '') + '" onclick="xcPickOrder(\'' + escHtml(o.orderId) + '\')">' +
+          '<div><b>#' + escHtml(o.orderId) + '</b> <span class="helper-text" style="display:inline;">' + escHtml(o.timestamp) + ' • ' + (o.deliveryType === 'self' ? '🏪 รับเอง' : '🚚 จัดส่ง') + '</span>' +
+          '<span class="xc-chip ' + (o.withinWindow ? 'xc-ok' : 'xc-late') + '">' + (o.withinWindow ? 'เบิกมา ' + o.daysAgo + ' วัน' : 'เกินกำหนด (' + o.daysAgo + ' วัน)') + '</span>' +
+          (o.exchangeCount > 0 ? '<span class="xc-chip xc-info">🔁 แลกแล้ว ' + o.exchangeCount + ' ครั้ง</span>' : '') + '</div>' +
+          '<div class="helper-text" style="margin-top:4px;">' + items + '</div></div>';
+      }).join('');
+    }
+    h += '</div>';
+
+    const o = xcOrder();
+    if (o) {
+      h += '<div class="card"><p class="field-label" style="margin-top:0;">2) โบรชัวร์ที่ฝ่ายขายนำมาคืน (ใบ) — คำขอ #' + escHtml(o.orderId) + ' (เดือน ' + escHtml(o.monthLabel) + ')</p>';
+      const rows = o.items.filter(function (i) { return i.returnable > 0; });
+      if (!rows.length) h += '<p class="empty-state">คำขอนี้ไม่มีของเหลือให้คืนแล้ว</p>';
+      rows.forEach(function (i) {
+        const cur = xc.rets[i.brochureId] || 0;
+        h += '<div class="xc-row"><div class="xc-name">' + escHtml(i.name) + '<span class="xc-sub">เบิกไป ' + xcFmt(i.ordered) + (i.given ? ' + แลกมา ' + xcFmt(i.given) : '') + (i.returned ? ' − คืนแล้ว ' + xcFmt(i.returned) : '') + ' = คืนได้สูงสุด ' + xcFmt(i.returnable) + ' ใบ (1 หน่วย = ' + i.unitStep + ' ใบ' + (i.quotaWeight !== 1 ? ' • นับโควต้า x' + i.quotaWeight : '') + ')</span></div>' +
+          '<input class="field-input xc-qty" type="number" min="0" max="' + i.returnable + '" step="1" inputmode="numeric" value="' + (cur || '') + '" placeholder="0" oninput="xcSetRet(\'' + escHtml(i.brochureId) + '\', this.value, ' + i.returnable + ')">' +
+          '<button class="mini-btn" onclick="xcRetAll(\'' + escHtml(i.brochureId) + '\', ' + i.returnable + ')">คืนทั้งหมด</button></div>';
+      });
+      h += '<p class="field-label" style="margin-top:16px;">3) โบรชัวร์ใหม่ที่ให้ (เว้นว่างได้ถ้าเป็นการรับคืนอย่างเดียว)</p>';
+      xc.gives.forEach(function (g, idx) {
+        const b = xcBroch(g.bid);
+        const opts = '<option value="">— เลือกโบรชัวร์ —</option>' + (xc.ctx.brochures || []).map(function (x) {
+          return '<option value="' + escHtml(x.brochureId) + '"' + (x.brochureId === g.bid ? ' selected' : '') + '>' + escHtml(x.name) + ' (สต็อก ' + Math.floor(x.stockQty / x.unitStep) + ' หน่วย)</option>';
+        }).join('');
+        h += '<div class="xc-row"><div class="xc-name"><select class="field-select" style="width:100%;" onchange="xcSetGiveBid(' + idx + ', this.value)">' + opts + '</select>' +
+          (b ? '<span class="xc-sub">1 หน่วย = ' + b.unitStep + ' ใบ' + (b.quotaWeight !== 1 ? ' • นับโควต้า x' + b.quotaWeight : '') + ' • สต็อกเหลือ ' + xcFmt(b.stockQty) + ' ใบ</span>' : '') + '</div>' +
+          '<input class="field-input xc-qty" type="number" min="1" step="1" inputmode="numeric" value="' + (g.units || '') + '" placeholder="หน่วย" oninput="xcSetGiveUnits(' + idx + ', this.value)">' +
+          '<span class="helper-text" style="min-width:60px;">' + (b && g.units ? '= ' + xcFmt(g.units * b.unitStep) + ' ใบ' : 'หน่วย') + '</span>' +
+          '<button class="mini-btn" onclick="xcDelGive(' + idx + ')">✕ ลบ</button></div>';
+      });
+      h += '<div style="margin-top:8px;"><button class="btn btn-outline btn-sm" onclick="xcAddGive()">+ เพิ่มโบรชัวร์ที่ให้ใหม่</button></div>';
+      h += '<div id="xcSummary"></div>';
+      h += '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:10px;"><input type="checkbox" id="xcCond" ' + (xc.cond ? 'checked' : '') + ' onchange="xc.cond=this.checked;xcUpdateBtn()" style="margin-top:3px;"> <span>ตรวจแล้ว: โบรชัวร์ที่รับคืนไม่แกะห่อ / สภาพดี ไม่ชำรุด *</span></label>';
+      h += '<p class="field-label">เหตุผลการแลก/รับคืน *</p><input class="field-input" id="xcReason" maxlength="200" placeholder="เช่น ฝ่ายขายขอเปลี่ยนแบบ / เบิกผิดแบบ" value="' + escHtml(xc.reason) + '" oninput="xc.reason=this.value;xcUpdateBtn()">';
+      h += '<div class="login-error" id="xcError"></div>';
+      h += '<button class="btn btn-primary btn-block" id="xcSubmitBtn" style="margin-top:12px;" onclick="xcSubmit()" disabled>บันทึกการแลก/รับคืน</button></div>';
+    }
+    work.innerHTML = h;
+    xcRenderSummary();
+  }
+
+  function xcPickOrder(orderId) { xc.orderId = orderId; xc.rets = {}; xc.gives = []; xc.preview = null; xc.override = false; xcRender(); }
+  function xcSetRet(bid, v, max) {
+    let n = Math.floor(Number(v) || 0); if (n < 0) n = 0; if (n > max) { n = max; showToast('คืนได้ไม่เกิน ' + xcFmt(max) + ' ใบ'); }
+    if (n > 0) xc.rets[bid] = n; else delete xc.rets[bid];
+    xcPreviewSoon();
+  }
+  function xcRetAll(bid, max) { xc.rets[bid] = max; xcRender(); xcPreviewSoon(); }
+  function xcAddGive() { xc.gives.push({ bid: '', units: 1 }); xcRender(); }
+  function xcDelGive(i) { xc.gives.splice(i, 1); xcRender(); xcPreviewSoon(); }
+  function xcSetGiveBid(i, bid) { xc.gives[i].bid = bid; xcRender(); xcPreviewSoon(); }
+  function xcSetGiveUnits(i, v) { xc.gives[i].units = Math.max(0, Math.floor(Number(v) || 0)); xcPreviewSoon(); }
+
+  function xcPayload() {
+    const rets = Object.keys(xc.rets).map(function (k) { return { brochureId: k, qty: xc.rets[k] }; });
+    const gives = xc.gives.filter(function (g) { return g.bid && g.units > 0; }).map(function (g) {
+      const b = xcBroch(g.bid); return { brochureId: g.bid, qty: g.units * (b ? b.unitStep : 20) };
+    });
+    return { orderId: xc.orderId, returns: rets, gives: gives };
+  }
+  function xcPreviewSoon() { xc.override = false; clearTimeout(xc.timer); xc.timer = setTimeout(xcPreview, 350); xcUpdateBtn(); }
+  function xcPreview() {
+    const pl = xcPayload();
+    if (!pl.returns.length) { xc.preview = null; xcRenderSummary(); return; }
+    const my = ++xc.seq;
+    gasRun
+      .withSuccessHandler(function (res) { if (my !== xc.seq) return; xc.preview = res; xc.previewErr = ''; xcRenderSummary(); })
+      .withFailureHandler(function (err) { if (my !== xc.seq) return; xc.preview = null; xc.previewErr = errMsg(err); xcRenderSummary(); })
+      .api_admin_createExchange(xcAuth({ orderId: pl.orderId, returns: pl.returns, gives: pl.gives, dryRun: true }));
+  }
+  function xcRenderSummary() {
+    const box = document.getElementById('xcSummary'); if (!box) return;
+    const pv = xc.preview;
+    if (!pv) {
+      box.innerHTML = xc.previewErr ? '<div class="xc-warn" style="background:#fde3e5;color:#b3202b;">' + escHtml(xc.previewErr) + '</div>' : '';
+      xcUpdateBtn(); return;
+    }
+    const bar = function (label, before, after, quota) {
+      const pct = function (v) { return quota > 0 ? Math.max(0, Math.min(100, v / quota * 100)) : 0; };
+      return '<div style="margin-top:8px;"><div class="xc-line"><span>' + label + '</span><span>' + xcFmt(before) + ' → <b>' + xcFmt(after) + '</b> / ' + (quota == null ? '-' : xcFmt(quota)) + ' ใบ</span></div>' +
+        '<div class="quota-bar"><span class="' + (after > quota ? 'warn' : '') + '" style="width:' + pct(after) + '%"></span></div></div>';
+    };
+    let h = '<div class="xc-sum"><div class="xc-line"><b>สรุปผลต่อโควต้า</b><span>คืน −' + xcFmt(pv.returnWeight) + ' + ให้ใหม่ +' + xcFmt(pv.giveWeight) + ' = <b>' + (pv.net > 0 ? '+' : '') + xcFmt(pv.net) + '</b> ใบ</span></div>' +
+      bar('โควต้าเดือน ' + escHtml(pv.orderMonth) + ' (เดือนที่เบิกเดิม)', pv.monthUsedBefore, pv.monthUsedAfter, pv.monthQuota) +
+      bar('โควต้าทั้งปี', pv.yearUsedBefore, pv.yearUsedAfter, pv.yearQuota) +
+      '<div class="helper-text" style="margin-top:6px;">เบิกมาแล้ว ' + pv.daysSinceOrder + ' วัน (รับแลกภายใน ' + pv.windowDays + ' วัน) • โควต้าเดือนปัจจุบันของฝ่ายขายไม่เปลี่ยน</div>';
+    if (pv.warnings && pv.warnings.length) {
+      h += pv.warnings.map(function (w) { return '<div class="xc-warn">⚠ ' + escHtml(w) + '</div>'; }).join('') +
+        '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:8px;font-weight:600;"><input type="checkbox" id="xcOverride" ' + (xc.override ? 'checked' : '') + ' onchange="xc.override=this.checked;xcUpdateBtn()" style="margin-top:3px;"> <span>ยืนยันยกเว้นเงื่อนไขข้างต้น (บันทึกว่าเป็นการอนุมัติพิเศษโดย Admin)</span></label>';
+    }
+    box.innerHTML = h + '</div>';
+    xcUpdateBtn();
+  }
+  function xcUpdateBtn() {
+    const btn = document.getElementById('xcSubmitBtn'); if (!btn) return;
+    const pl = xcPayload();
+    const needOv = xc.preview && xc.preview.needOverride;
+    btn.disabled = xc.busy || !(pl.returns.length > 0 && xc.preview && xc.cond && xc.reason.trim() && (!needOv || xc.override));
+  }
+  function xcSubmit() {
+    const pl = xcPayload(), btn = document.getElementById('xcSubmitBtn'), err = document.getElementById('xcError');
+    err.textContent = '';
+    xc.busy = true; withBtnLoading(btn, 'กำลังบันทึก...');
+    gasRun
+      .withSuccessHandler(function (res) {
+        xc.busy = false; resetBtnLoading(btn);
+        showToast(res.message);
+        xcLoad(xc.ctx.user.code, '');
+      })
+      .withFailureHandler(function (e) { xc.busy = false; resetBtnLoading(btn); err.textContent = errMsg(e); xcUpdateBtn(); })
+      .api_admin_createExchange(xcAuth({ orderId: pl.orderId, returns: pl.returns, gives: pl.gives, reason: xc.reason.trim(), conditionOk: xc.cond, override: xc.override }));
+  }
+
+  // ---- ประวัติ ----
+  function xcHistLoad(reset) {
+    const list = document.getElementById('xcHistList'), more = document.getElementById('xcHistMoreWrap');
+    if (reset) { xcHist.offset = 0; list.innerHTML = '<p class="empty-state">กำลังโหลด...</p>'; }
+    const code = xc.ctx ? xc.ctx.user.code : '';
+    gasRun
+      .withSuccessHandler(function (res) {
+        if (res.windowDays) { xcWindowDays = res.windowDays; xcSetWindowText(); }
+        document.getElementById('xcHistHint').textContent = code ? 'แสดงเฉพาะของรหัส ' + code + ' (ค้นหาฝ่ายขายคนอื่นด้านบนเพื่อเปลี่ยน)' : 'แสดงรายการล่าสุดทุกคน';
+        if (reset) list.innerHTML = '';
+        if (reset && !res.exchanges.length) list.innerHTML = '<p class="empty-state">ยังไม่มีรายการแลก/รับคืน</p>';
+        res.exchanges.forEach(function (e) { list.insertAdjacentHTML('beforeend', xcHistCard(e)); });
+        xcHist.offset += res.exchanges.length;
+        more.classList.toggle('hidden', !res.hasMore);
+      })
+      .withFailureHandler(function (err) { list.innerHTML = '<p class="empty-state" style="color:var(--red);">' + escHtml(errMsg(err)) + '</p>'; })
+      .api_admin_listExchanges(xcAuth({ code: code, status: document.getElementById('xcHistStatus').value, limit: xcHist.limit, offset: reset ? 0 : xcHist.offset }));
+  }
+  function xcHistCard(e) {
+    const line = function (arr) { return arr.map(function (x) { return escHtml(x.brochureName) + ' ' + xcFmt(x.qty) + ' ใบ'; }).join(', '); };
+    return '<div class="xc-hist ' + (e.status === 'void' ? 'void' : '') + '">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><div><b>' + escHtml(e.userName.trim() || e.userCode) + '</b> <span class="order-id">(' + escHtml(e.userCode) + ')</span> <span class="helper-text" style="display:inline;">' + escHtml(e.userBranch) + '</span></div>' +
+      '<div>' + (e.override ? '<span class="xc-chip xc-late">อนุมัติพิเศษ</span>' : '') + (e.status === 'void' ? '<span class="xc-chip xc-late">ยกเลิกแล้ว</span>' : '<span class="xc-chip xc-ok">มีผล</span>') + '</div></div>' +
+      '<div class="helper-text">' + escHtml(e.exchangeId) + ' • ' + escHtml(e.date) + ' • คำขอ #' + escHtml(e.orderId) + ' (เบิก ' + escHtml(e.orderDate) + ') • โดย ' + escHtml(e.by) + '</div>' +
+      '<div class="xc-flow">↩ คืน: ' + (line(e.returns) || '-') + '<br>➜ ให้ใหม่: ' + (line(e.gives) || '— (รับคืนอย่างเดียว)') + '</div>' +
+      '<div class="helper-text">เหตุผล: ' + escHtml(e.reason) + '</div>' +
+      (e.status === 'void' ? '<div class="helper-text" style="color:#b3202b;">ยกเลิกโดย ' + escHtml(e.voidBy) + ' เมื่อ ' + escHtml(e.voidAt) + ' — ' + escHtml(e.voidReason) + '</div>' :
+        '<div style="margin-top:6px;"><button class="mini-btn" style="margin-left:0;" onclick="xcOpenVoid(\'' + escHtml(e.exchangeId) + '\')">ยกเลิกรายการนี้</button></div>') +
+      '</div>';
+  }
+  function xcOpenVoid(id) {
+    xcHist.voidId = id;
+    document.getElementById('xcVoidInfo').textContent = 'รายการ ' + id;
+    document.getElementById('xcVoidReason').value = '';
+    document.getElementById('xcVoidError').textContent = '';
+    document.getElementById('xcVoidOverlay').classList.remove('hidden');
+  }
+  function xcSubmitVoid() {
+    const reason = document.getElementById('xcVoidReason').value.trim(), err = document.getElementById('xcVoidError');
+    if (!reason) { err.textContent = 'กรุณาระบุเหตุผล'; return; }
+    gasRun
+      .withSuccessHandler(function (res) {
+        closeModal('xcVoidOverlay'); showToast(res.message);
+        if (xc.ctx) xcLoad(xc.ctx.user.code, ''); else xcHistLoad(true);
+      })
+      .withFailureHandler(function (e) { err.textContent = errMsg(e); })
+      .api_admin_voidExchange(xcAuth({ exchangeId: xcHist.voidId, reason: reason }));
+  }
+  function xcSetWindow() {
+    const v = window.prompt('รับแลกภายในกี่วันนับจากวันเบิก? (1 - 3650)', String(xcWindowDays));
+    if (v === null) return;
+    gasRun
+      .withSuccessHandler(function (res) { showToast(res.message); xcWindowDays = res.windowDays; xcSetWindowText(); if (xc.ctx) xcLoad(xc.ctx.user.code, xc.orderId); })
+      .withFailureHandler(function (e) { showToast(errMsg(e)); })
+      .api_admin_setExchangeWindow(xcAuth({ days: v }));
   }
 
   // ===================== ส่วนงานอื่น: เบิก / คืน =====================
@@ -2488,6 +2802,7 @@
         actions = (o.carrier === 'รับด้วยตัวเอง')
           ? '<span class="order-meta">✅ ฝ่ายขายมารับแล้ว</span>'
           : '<span class="order-meta">🚚 ' + o.carrier + ' • Tracking: ' + o.trackingNo + '</span>';
+        actions += '<button class="btn btn-outline btn-sm" onclick="xcFromOrder(\'' + o.orderId + '\', \'' + o.userCode + '\')">🔁 แลก/รับคืน</button>';
       } else {
         actions = '<span class="order-meta">เหตุผล: ' + o.cancelReason + '</span>';
       }
@@ -2510,6 +2825,7 @@
         '<div class="order-meta">#' + o.orderId + ' • ' + (o.timestamp || '') + ' • ' + o.userBranch + ' • โทร ' + o.phone + '</div>' +
         (isSelf ? '<div class="order-meta">ฝ่ายขายมารับเองที่สำนักงาน (ไม่ต้องจัดส่ง)</div>' : '<div class="order-meta">ที่อยู่: ' + o.address + '</div>') +
         '<div class="order-items">' + itemsText + '</div>' +
+        (o.exchangeCount > 0 ? '<div class="order-meta" style="color:#0b3d91;font-weight:600;">🔁 แลก/รับคืนแล้ว ' + o.exchangeCount + ' ครั้ง (ดูรายละเอียดที่แท็บ "แลก/รับคืน")</div>' : '') +
         '<div class="order-actions">' + actions + '</div>';
       wrap.appendChild(card);
     });
