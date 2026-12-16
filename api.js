@@ -70,7 +70,10 @@
   "api_admin_createExchange": "adminCreateExchange",
   "api_admin_listExchanges": "adminListExchanges",
   "api_admin_voidExchange": "adminVoidExchange",
-  "api_admin_setExchangeWindow": "adminSetExchangeWindow"
+  "api_admin_setExchangeWindow": "adminSetExchangeWindow",
+  "api_admin_listQuotaRules": "adminListQuotaRules",
+  "api_admin_saveQuotaRule": "adminSaveQuotaRule",
+  "api_admin_deleteQuotaRule": "adminDeleteQuotaRule"
 };
   var TIMEOUT_MS = 90000;
 
