@@ -94,6 +94,19 @@
     .order-id { font-size: 11.5px; color: var(--text-mute); }
     .order-user { font-size: 14px; font-weight: 700; color: var(--navy); }
 
+
+    /* ---- สิทธิ์ตำแหน่ง ---- */
+    .tab-btn[data-tab="qrules"]::before { content: "🏷️"; }
+    .qr-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .qr-table th { text-align: left; font-weight: 500; color: var(--text-mute); font-size: 12px; padding: 6px 6px; }
+    .qr-table td { padding: 10px 6px; border-top: 1px solid var(--border); vertical-align: middle; }
+    .qr-table .num { text-align: right; white-space: nowrap; }
+    .qr-table tr.qr-future { background: #eef5ff; }
+    .qr-table tr.qr-old { opacity: .55; }
+    .qr-act { white-space: nowrap; text-align: right; }
+    .qr-warnbar { background: #fff3d6; color: #8a5200; border-radius: 10px; padding: 9px 12px; font-size: 13px; margin: 10px 0; }
+    .qr-impact { background: #f1f6ff; border: 1px solid #d3e1fb; border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-top: 10px; }
+    .qr-log { font-size: 12.5px; color: var(--text-mute); padding: 4px 0; border-top: 1px solid var(--border); }
     /* ---- แลก/รับคืน ---- */
     .tab-btn[data-tab="exchange"]::before { content: "🔁"; }
     .xc-order { border: 2px solid var(--border); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; background: #fff; }
@@ -532,6 +545,7 @@
       <div class="tab-btn" data-tab="orders" onclick="switchTab('orders')">คำขอเบิก</div>
       <div class="tab-btn" data-tab="quota" onclick="switchTab('quota')">ตรวจโควต้า</div>
       <div class="tab-btn" data-tab="exchange" onclick="switchTab('exchange')">แลก/รับคืน</div>
+      <div class="tab-btn" data-tab="qrules" onclick="switchTab('qrules')">สิทธิ์ตำแหน่ง</div>
       <div class="tab-btn" data-tab="stock" onclick="switchTab('stock')">สต็อก/โบรชัวร์</div>
       <div class="tab-btn" data-tab="dept" onclick="switchTab('dept')">ส่วนงานอื่น</div>
       <div class="tab-btn" data-tab="reports" onclick="switchTab('reports')">รายงาน</div>
@@ -685,6 +699,29 @@
         </div>
         <p class="result-count-text" id="quotaCountText"></p>
         <div id="quotaResults"><p class="empty-state">กรอกรหัส ชื่อ หรือนามสกุล แล้วกด "ค้นหา" เพื่อตรวจโควต้าคงเหลือ</p></div>
+      </div>
+
+      <!-- ---- สิทธิ์และโควต้าตามตำแหน่ง ---- -->
+      <div id="tab-qrules" class="hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div><p class="section-title" style="margin:0;">สิทธิ์และโควต้าตามตำแหน่ง</p>
+              <p class="helper-text" style="margin:2px 0 0;">ตำแหน่งที่ไม่อยู่ในรายการนี้จะเบิกโบรชัวร์ไม่ได้ • ชื่อตำแหน่งต้องตรงกับที่อยู่ในรายชื่อฝ่ายขาย</p></div>
+            <button class="btn btn-primary btn-sm" style="flex:0 0 auto;" onclick="qrOpen(null)">+ เพิ่มตำแหน่ง</button>
+          </div>
+          <div id="qrUnruled"></div>
+          <div style="overflow-x:auto;margin-top:8px;">
+            <table class="qr-table"><thead><tr>
+              <th>ตำแหน่ง</th><th class="num">โควต้า/เดือน</th><th class="num">โควต้า/ปี</th><th class="num">ฝ่ายขาย (คน)</th><th>เริ่มใช้</th><th></th>
+            </tr></thead><tbody id="qrBody"><tr><td colspan="6" class="empty-state">กำลังโหลด...</td></tr></tbody></table>
+          </div>
+          <label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px;"><input type="checkbox" id="qrShowOld" onchange="qrRender()"> แสดงกติกาเก่าที่ถูกแทนที่แล้ว</label>
+          <p class="helper-text" style="margin-top:8px;">แถวสีฟ้า = กติกาที่ตั้งล่วงหน้า จะเริ่มมีผลตามวันที่กำหนด กติกาเดิมใช้ต่อจนถึงวันนั้น</p>
+        </div>
+        <div class="card">
+          <p class="section-title">ประวัติการแก้ไขล่าสุด</p>
+          <div id="qrLog"><p class="empty-state">กำลังโหลด...</p></div>
+        </div>
       </div>
 
       <!-- ---- แลก / รับคืน ---- -->
@@ -1001,6 +1038,27 @@
     <input class="field-input" id="shipCarrier">
     <div class="login-error" id="shipError"></div>
     <button class="btn btn-primary btn-block" style="margin-top:12px;" onclick="submitShip()">บันทึก</button>
+  </div>
+</div>
+
+<!-- ===================== MODAL: เพิ่ม/แก้ไขกติกาตำแหน่ง ===================== -->
+<div id="qrOverlay" class="modal-overlay hidden">
+  <div class="modal-sheet">
+    <p class="modal-title"><span id="qrTitle">เพิ่มตำแหน่ง</span> <button class="modal-close" onclick="closeModal('qrOverlay')">✕</button></p>
+    <p class="field-label">ชื่อตำแหน่ง *</p>
+    <input class="field-input" id="qrPos" maxlength="100" list="qrPosList" placeholder="เช่น ผู้จัดการเขต" oninput="qrPreviewSoon()">
+    <datalist id="qrPosList"></datalist>
+    <p class="helper-text" id="qrPosHint" style="margin:4px 0 0;"></p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div><p class="field-label">โควต้า/เดือน (ใบ) *</p><input class="field-input" id="qrMonthly" type="number" min="0" step="1" inputmode="numeric" oninput="qrPreviewSoon()"></div>
+      <div><p class="field-label">โควต้า/ปี (ใบ) *</p><input class="field-input" id="qrAnnual" type="number" min="0" step="1" inputmode="numeric" oninput="qrPreviewSoon()"></div>
+    </div>
+    <p class="field-label">เริ่มใช้วันที่</p>
+    <input class="field-input" id="qrDate" type="date" onchange="qrPreviewSoon()">
+    <p class="helper-text" style="margin:4px 0 0;">เว้นว่าง = เริ่มใช้ทันที • ตั้งเป็นวันในอนาคตเพื่อปรับล่วงหน้า</p>
+    <div id="qrImpact"></div>
+    <div class="login-error" id="qrError"></div>
+    <button class="btn btn-primary btn-block" id="qrSaveBtn" style="margin-top:12px;" onclick="qrSave()">บันทึก</button>
   </div>
 </div>
 
@@ -1498,16 +1556,124 @@
     document.querySelectorAll('.tab-btn').forEach(function (el) {
       el.classList.toggle('active', el.dataset.tab === tab);
     });
-    ['dashboard', 'orders', 'quota', 'exchange', 'stock', 'dept', 'reports', 'settings', 'import', 'admins', 'backup'].forEach(function (t) {
+    ['dashboard', 'orders', 'quota', 'exchange', 'qrules', 'stock', 'dept', 'reports', 'settings', 'import', 'admins', 'backup'].forEach(function (t) {
       document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
     });
     if (tab === 'dashboard') { loadDashboard(); loadInsights(false); }
     if (tab === 'exchange') xcOpen();
+    if (tab === 'qrules') qrLoad();
     if (tab === 'stock') loadStock();
     if (tab === 'dept') searchDept();
     if (tab === 'settings') { loadSettings(); loadBranchRegions(); }
     if (tab === 'admins') loadAdmins();
     if (tab === 'backup') loadBackups();
+  }
+
+  // ===================== สิทธิ์และโควต้าตามตำแหน่ง =====================
+  let qr = { data: null, editId: null, timer: null, seq: 0, ok: false };
+  function qrAuth(extra) { return Object.assign({ adminUsername: adminUsername, adminPassword: adminPassword }, extra || {}); }
+  function qrNum(n) { return String(Number(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+  function qrLoad() {
+    gasRun
+      .withSuccessHandler(function (res) { qr.data = res; qrRender(); })
+      .withFailureHandler(function (err) {
+        document.getElementById('qrBody').innerHTML = '<tr><td colspan="6" class="empty-state" style="color:var(--red);">' + escHtml(errMsg(err)) + '</td></tr>';
+      })
+      .api_admin_listQuotaRules(qrAuth());
+  }
+
+  function qrRender() {
+    const d = qr.data; if (!d) return;
+    const showOld = document.getElementById('qrShowOld').checked;
+    let h = '';
+    d.rules.filter(function (r) { return showOld || r.state !== 'old'; }).forEach(function (r) {
+      h += '<tr class="' + (r.state === 'future' ? 'qr-future' : r.state === 'old' ? 'qr-old' : '') + '">' +
+        '<td><b>' + escHtml(r.position) + '</b>' + (r.state === 'future' ? ' <span class="xc-chip xc-info">ล่วงหน้า</span>' : r.state === 'old' ? ' <span class="xc-chip xc-late">เก่า</span>' : '') + '</td>' +
+        '<td class="num">' + qrNum(r.monthlyQuota) + '</td><td class="num">' + qrNum(r.annualQuota) + '</td>' +
+        '<td class="num">' + qrNum(r.userCount) + '</td>' +
+        '<td>' + (r.state === 'current' ? 'ปัจจุบัน' : escHtml(r.effectiveLabel)) + '</td>' +
+        '<td class="qr-act"><button class="mini-btn" onclick="qrOpen(' + r.id + ')">แก้ไข</button> <button class="mini-btn" onclick="qrDelete(' + r.id + ')">ลบ</button></td></tr>';
+    });
+    document.getElementById('qrBody').innerHTML = h || '<tr><td colspan="6" class="empty-state">ยังไม่มีกติกา — กด "+ เพิ่มตำแหน่ง"</td></tr>';
+
+    let u = '';
+    if (d.unruled.length) {
+      const total = d.unruled.reduce(function (t, x) { return t + Number(x.count); }, 0);
+      u = '<div class="qr-warnbar">⚠ มีฝ่ายขาย ' + total + ' คนอยู่ในตำแหน่งที่ยังไม่มีกติกา (เบิกไม่ได้): ' +
+        d.unruled.map(function (x) { return '<b>' + escHtml(x.position) + '</b> ' + x.count + ' คน <a href="#" onclick="qrOpen(null,\'' + escHtml(x.position).replace(/'/g, '') + '\');return false;" style="color:#8a5200;text-decoration:underline;">ตั้งกติกา</a>'; }).join(' • ') + '</div>';
+    }
+    if (d.usersWithoutPosition > 0) u += '<p class="helper-text">หมายเหตุ: มีฝ่ายขาย ' + d.usersWithoutPosition + ' คนที่ไม่มีตำแหน่งในรายชื่อ</p>';
+    document.getElementById('qrUnruled').innerHTML = u;
+
+    document.getElementById('qrLog').innerHTML = d.log.length
+      ? d.log.map(function (l) { return '<div class="qr-log"><b style="color:var(--text);">' + escHtml(l.action) + '</b> ' + escHtml(l.position) + ' — ' + escHtml(l.detail) + '<br>' + escHtml(l.when) + ' โดย ' + escHtml(l.by) + '</div>'; }).join('')
+      : '<p class="empty-state">ยังไม่มีการแก้ไข</p>';
+  }
+
+  function qrOpen(id, presetPos) {
+    qr.editId = id; qr.ok = false;
+    const r = id ? qr.data.rules.find(function (x) { return x.id === id; }) : null;
+    document.getElementById('qrTitle').textContent = r ? 'แก้ไขตำแหน่ง: ' + r.position : 'เพิ่มตำแหน่ง';
+    const pos = document.getElementById('qrPos');
+    pos.value = r ? r.position : (presetPos || ''); pos.disabled = !!r;
+    document.getElementById('qrPosHint').textContent = r ? 'ชื่อตำแหน่งแก้ไม่ได้ (ผูกกับรายชื่อฝ่ายขาย) — ถ้าต้องการเปลี่ยนชื่อ ให้เพิ่มตำแหน่งใหม่แล้วลบอันเก่า' : '';
+    document.getElementById('qrMonthly').value = r ? r.monthlyQuota : '';
+    document.getElementById('qrAnnual').value = r ? r.annualQuota : '';
+    document.getElementById('qrDate').value = r ? (r.effectiveDate || '') : '';
+    document.getElementById('qrPosList').innerHTML = ((qr.data && qr.data.unruled) || []).map(function (x) { return '<option value="' + escHtml(x.position) + '">'; }).join('');
+    document.getElementById('qrImpact').innerHTML = ''; document.getElementById('qrError').textContent = '';
+    document.getElementById('qrOverlay').classList.remove('hidden');
+    if (r || presetPos) qrPreviewSoon();
+  }
+
+  function qrBody(dry) {
+    const o = { id: qr.editId, position: document.getElementById('qrPos').value.trim(), monthlyQuota: document.getElementById('qrMonthly').value, annualQuota: document.getElementById('qrAnnual').value, effectiveDate: document.getElementById('qrDate').value, dryRun: !!dry };
+    return qrAuth(o);
+  }
+  function qrPreviewSoon() { qr.ok = false; clearTimeout(qr.timer); qr.timer = setTimeout(qrPreview, 400); }
+  function qrPreview() {
+    const b = qrBody(true), box = document.getElementById('qrImpact');
+    if (!b.position || b.monthlyQuota === '' || b.annualQuota === '') { box.innerHTML = ''; return; }
+    const my = ++qr.seq;
+    gasRun
+      .withSuccessHandler(function (r) {
+        if (my !== qr.seq) return;
+        let h = '<div class="qr-impact"><b>ผลที่จะเกิด:</b> ' +
+          (r.userCount > 0 ? 'ฝ่ายขายตำแหน่ง "' + escHtml(r.position) + '" ' + r.userCount + ' คน' : 'ยังไม่มีฝ่ายขายในตำแหน่ง "' + escHtml(r.position) + '" (ตรวจชื่อให้ตรงกับรายชื่อ)') +
+          (r.hasCurrent ? ' • โควต้าเดือน ' + qrNum(r.currentMonthly) + ' → <b>' + qrNum(b.monthlyQuota) + '</b> ใบ, ปี ' + qrNum(r.currentAnnual) + ' → <b>' + qrNum(b.annualQuota) + '</b> ใบ' : ' • เดิมยังไม่มีสิทธิ์เบิก จะเบิกได้เดือนละ ' + qrNum(b.monthlyQuota) + ' ใบ') +
+          ' • เริ่มใช้ ' + (r.future ? '<b>' + escHtml(r.effectiveDate) + '</b> (ล่วงหน้า)' : 'ทันที (' + escHtml(r.effectiveDate) + ')') +
+          '<div class="helper-text" style="margin-top:4px;">ยอดที่เบิกไปแล้วไม่เปลี่ยน — ถ้าลดโควต้าต่ำกว่ายอดที่ใช้ไปแล้ว จะเบิกเพิ่มไม่ได้จนกว่าจะอยู่ใต้โควต้า</div>' +
+          (r.warnings || []).map(function (w) { return '<div class="xc-warn">⚠ ' + escHtml(w) + '</div>'; }).join('') + '</div>';
+        box.innerHTML = h; document.getElementById('qrError').textContent = ''; qr.ok = true;
+      })
+      .withFailureHandler(function (err) { if (my !== qr.seq) return; box.innerHTML = ''; document.getElementById('qrError').textContent = errMsg(err); })
+      .api_admin_saveQuotaRule(b);
+  }
+  function qrSave() {
+    const btn = document.getElementById('qrSaveBtn'), err = document.getElementById('qrError');
+    err.textContent = '';
+    const b = qrBody(false);
+    if (!b.position) { err.textContent = 'กรุณากรอกชื่อตำแหน่ง'; return; }
+    if (b.monthlyQuota === '' || b.annualQuota === '') { err.textContent = 'กรุณากรอกโควต้าต่อเดือนและต่อปี'; return; }
+    withBtnLoading(btn, 'กำลังบันทึก...');
+    gasRun
+      .withSuccessHandler(function (res) { resetBtnLoading(btn); closeModal('qrOverlay'); showToast(res.message); qrLoad(); })
+      .withFailureHandler(function (e) { resetBtnLoading(btn); err.textContent = errMsg(e); })
+      .api_admin_saveQuotaRule(b);
+  }
+  function qrDelete(id, force) {
+    const r = qr.data.rules.find(function (x) { return x.id === id; });
+    if (!force && !window.confirm('ลบกติกาของตำแหน่ง "' + r.position + '" (เริ่มใช้ ' + r.effectiveLabel + ') ใช่หรือไม่?')) return;
+    gasRun
+      .withSuccessHandler(function (res) { showToast(res.message); qrLoad(); })
+      .withFailureHandler(function (e) {
+        const m = errMsg(e);
+        if (m.indexOf('NEEDFORCE:') >= 0) {
+          if (window.confirm(m.replace('NEEDFORCE:', '').trim() + '\n\nยืนยันลบต่อหรือไม่?')) qrDelete(id, true);
+        } else showToast(m);
+      })
+      .api_admin_deleteQuotaRule(qrAuth({ id: id, force: !!force }));
   }
 
   // ===================== แลก / รับคืนโบรชัวร์ =====================
