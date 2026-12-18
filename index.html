@@ -1466,9 +1466,30 @@
       html += '<p class="field-label">ที่อยู่จัดส่ง</p><p>' + escU(document.getElementById('recAddress').value) + '</p>';
     }
 
-    document.getElementById('confirmSummary').innerHTML = html;
+    document.getElementById('confirmSummary').innerHTML = '<div id="pendingWarn"></div>' + html;
     document.getElementById('confirmModalOverlay').classList.remove('hidden');
+    showPendingWarning_();
   }
+
+  // เตือนอ่อน: ถ้ามีคำขอ "รอตรวจสอบ" อยู่แล้ว แนะนำให้รวมรายการในคำขอเดียว (ไม่บล็อก ยืนยันเบิกต่อได้)
+  function showPendingWarning_() {
+    const my = ++pendingWarnSeq;
+    gasRun
+      .withSuccessHandler(function (res) {
+        if (my !== pendingWarnSeq) return;
+        const box = document.getElementById('pendingWarn'); if (!box) return;
+        const pend = (res.orders || []).filter(function (o) { return o.status === 'รอตรวจสอบ'; });
+        if (!pend.length) return;
+        const qty = pend.reduce(function (t, o) { return t + (o.items || []).reduce(function (s, it) { return s + Number(it.qty || 0); }, 0); }, 0);
+        box.innerHTML = '<div class="note-box" style="margin:0 0 12px;background:#fff3d6;color:#8a5200;border-color:#f0d9a0;">' +
+          '⚠ ท่านมีคำขอที่ <b>รอตรวจสอบ</b> อยู่แล้ว ' + pend.length + ' รายการ (รวม ' + qty + ' ใบ)<br>' +
+          'เพื่อให้เจ้าหน้าที่ตรวจสอบและจัดส่งได้เร็ว แนะนำให้เลือกโบรชัวร์ที่ต้องการให้ครบในคำขอเดียว ' +
+          'หากต้องการเบิกเพิ่มจริง ๆ กด "ยืนยันเบิก" ต่อได้ตามปกติ</div>';
+      })
+      .withFailureHandler(function () {})
+      .api_getOrderHistory({ code: currentUser.code, offset: 0, limit: 30 });
+  }
+  let pendingWarnSeq = 0;
   function closeConfirmModal() {
     document.getElementById('confirmModalOverlay').classList.add('hidden');
   }
