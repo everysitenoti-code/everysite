@@ -673,6 +673,7 @@
         <div class="export-row">
           <button class="btn btn-outline btn-sm" id="exportXlsxBtn" onclick="exportOrdersExcel()">📊 Export Excel (ตามตัวกรอง)</button>
           <button class="btn btn-outline btn-sm" id="printLabelBtn" onclick="printShippingLabels()">🖨️ พิมพ์ใบแปะหน้ากล่อง</button>
+          <button class="btn btn-outline btn-sm" id="printPickBtn" onclick="printPickList()">📋 พิมพ์ใบเตรียมของ</button>
         </div>
         <div class="opt-row">
           <span>ป้ายหน้ากล่อง:</span>
@@ -4075,12 +4076,111 @@
     return out;
   }
 
+  // เรียงกล่องตามสาขา (แล้วตามรหัส) — ใช้ทั้งใบแปะกล่องและใบเตรียมของ เพื่อให้ "ป้ายที่ n" ตรงกับ "กล่องที่ n"
+  function sortBoxes_(list) {
+    return list.slice().sort(function (a, b) {
+      const c = String(a.userBranch || '').localeCompare(String(b.userBranch || ''), 'th');
+      return c !== 0 ? c : String(a.userCode || '').localeCompare(String(b.userCode || ''));
+    });
+  }
+
+  function printPickList() {
+    fetchOrdersForExport('printPickBtn', 'กำลังเตรียม...', function (orders) {
+      const btn = document.getElementById('printPickBtn');
+      withBtnLoading(btn, 'กำลังเตรียม...');
+      gasRun
+        .withSuccessHandler(function (brochures) {
+          resetBtnLoading(btn);
+          const step = {}, stock = {}, dup = {};
+          brochures.forEach(function (b) {
+            if (b.name in step) dup[b.name] = true;
+            step[b.name] = Number(b.unitStep) || 0; stock[b.name] = Number(b.stockQty);
+          });
+          openLabelWindow(buildPickListHtml_(orders, step, stock, dup));
+        })
+        .withFailureHandler(function (err) { resetBtnLoading(btn); showToast('โหลดข้อมูลโบรชัวร์ไม่สำเร็จ: ' + errMsg(err)); })
+        .api_admin_getBrochures({ adminUsername: adminUsername, adminPassword: adminPassword });
+    });
+  }
+
+  function buildPickListHtml_(orders, step, stock, dup) {
+    const deliv = sortBoxes_(mergeOrdersForLabels_(orders.filter(function (o) { return o.deliveryType !== 'self'; })));
+    const selfs = sortBoxes_(mergeOrdersForLabels_(orders.filter(function (o) { return o.deliveryType === 'self'; })));
+
+    function packText(name, qty) {
+      const s = step[name];
+      return (s > 0 && !dup[name] && qty % s === 0 && qty >= s)
+        ? '<b>' + (qty / s) + ' ห่อ</b> <span class="sm">(' + qty.toLocaleString('en-US') + ' ใบ)</span>'
+        : '<b>' + qty.toLocaleString('en-US') + ' ใบ</b>';
+    }
+
+    // ส่วนที่ 1: ยอดรวมต่อโบรชัวร์ (รวมทุกกล่อง ทั้งจัดส่งและรับเอง)
+    const tot = {}, names = [];
+    deliv.concat(selfs).forEach(function (b) { b.items.forEach(function (it) {
+      if (!(it.brochureName in tot)) { tot[it.brochureName] = 0; names.push(it.brochureName); }
+      tot[it.brochureName] += Number(it.qty || 0);
+    }); });
+    names.sort(function (a, b) { return a.localeCompare(b, 'th'); });
+    const grand = names.reduce(function (t, n) { return t + tot[n]; }, 0);
+    const sumRows = names.map(function (n, i) {
+      return '<tr><td class="c">' + (i + 1) + '</td><td>' + escHtml(n) + '</td><td class="q">' + packText(n, tot[n]) + '</td>' +
+        '<td class="c">' + (n in stock ? stock[n].toLocaleString('en-US') : '-') + '</td><td class="c"><span class="box"></span></td></tr>';
+    }).join('');
+
+    function boxRows(list, prefix) {
+      let html = '', lastBranch = null;
+      list.forEach(function (b, i) {
+        const br = b.userBranch || '(ไม่ระบุสาขา)';
+        if (br !== lastBranch) {
+          const cnt = list.filter(function (x) { return (x.userBranch || '(ไม่ระบุสาขา)') === br; }).length;
+          html += '<tr class="br"><td colspan="5">สาขา ' + escHtml(br) + ' — ' + cnt + ' ' + (prefix === 'R' ? 'ราย' : 'กล่อง') + '</td></tr>';
+          lastBranch = br;
+        }
+        const itemsHtml = b.items.map(function (it) { return '<div class="it">' + escHtml(it.brochureName) + ' × ' + packText(it.brochureName, Number(it.qty || 0)) + '</div>'; }).join('');
+        html += '<tr class="bx"><td class="c no">' + prefix + (i + 1) + '</td>' +
+          '<td><div class="nm">' + escHtml(withKhun(b.recipientName)) + ' <span class="sm">(' + escHtml(b.userCode) + ')</span></div>' +
+            '<div class="sm">' + escHtml(b.userPosition || '') + (b.orderCount > 1 ? ' • รวม ' + b.orderCount + ' คำขอ' : ' • #' + escHtml(b.orderId)) + '</div></td>' +
+          '<td>' + itemsHtml + (b.deliveryNote ? '<div class="sm">หมายเหตุ: ' + escHtml(b.deliveryNote) + '</div>' : '') + '</td>' +
+          '<td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td></tr>';
+      });
+      return html;
+    }
+    const head = '<thead><tr><th class="c" style="width:44px;">กล่อง</th><th style="width:30%;">ผู้รับ</th><th>รายการที่ต้องใส่</th><th class="c" style="width:56px;">หยิบแล้ว</th><th class="c" style="width:56px;">ตรวจแล้ว</th></tr></thead>';
+    const now = new Date().toLocaleString('th-TH');
+    const filt = lastOrderSearch ? [lastOrderSearch.status || 'ทุกสถานะ', lastOrderSearch.dateFrom ? 'ตั้งแต่ ' + lastOrderSearch.dateFrom : '', lastOrderSearch.dateTo ? 'ถึง ' + lastOrderSearch.dateTo : ''].filter(Boolean).join(' • ') : '';
+
+    const css = '@page{size:A4;margin:10mm}*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'body{font-family:Sarabun,"Noto Sans Thai",sans-serif;margin:0;color:#111;font-size:12.5pt}' +
+      'h1{font-size:19pt;margin:0}h2{font-size:14pt;margin:18px 0 6px;padding:4px 10px;background:#0e2a5e;color:#fff;border-radius:4px}' +
+      '.sub{font-size:10.5pt;color:#444;margin:2px 0 6px}.sm{font-size:.82em;color:#555;font-weight:400}' +
+      'table{width:100%;border-collapse:collapse}th{background:#eef1f8;font-size:10.5pt;padding:5px 6px;border:1px solid #9aa3b5;text-align:left}' +
+      'td{padding:6px;border:1px solid #9aa3b5;vertical-align:top}.c{text-align:center}.q{white-space:nowrap}' +
+      'tr.br td{background:#dfe7f7;font-weight:700;font-size:11.5pt;padding:4px 8px}' +
+      'tr.bx{break-inside:avoid;page-break-inside:avoid}.no{font-size:16pt;font-weight:700}.nm{font-weight:700;font-size:13pt}.it{font-size:13pt;line-height:1.4}' +
+      '.box{display:inline-block;width:20px;height:20px;border:2px solid #333;border-radius:3px}' +
+      'thead{display:table-header-group}.pb{break-before:page;page-break-before:always}' +
+      '.bar{padding:8px 12px;background:#0e2a5e;color:#fff;font:13px Sarabun,sans-serif}@media print{.bar{display:none}}';
+    const script = '<script>window.onload=function(){var go=function(){window.print();};if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){setTimeout(go,300);});}else{setTimeout(go,1000);}};<\/script>';
+
+    return '<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบเตรียมของ</title>' +
+      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet"><style>' + css + '</style></head><body>' +
+      '<div class="bar">พร้อมพิมพ์ — เลือกกระดาษ A4, Scale 100% และปิด "Headers and footers"</div>' +
+      '<h1>ใบเตรียมของ (Pick list)</h1>' +
+      '<div class="sub">' + escHtml(filt) + ' • พิมพ์เมื่อ ' + escHtml(now) + ' • จัดส่ง ' + deliv.length + ' กล่อง' + (selfs.length ? ' • รับเอง ' + selfs.length + ' ราย' : '') + ' • รวม ' + grand.toLocaleString('en-US') + ' ใบ</div>' +
+      '<h2>1) ยอดรวมที่ต้องหยิบจากชั้น</h2>' +
+      '<table><thead><tr><th class="c" style="width:36px;">#</th><th>โบรชัวร์</th><th style="width:150px;">จำนวนรวม</th><th class="c" style="width:90px;">สต็อกคงเหลือ*</th><th class="c" style="width:60px;">หยิบแล้ว</th></tr></thead><tbody>' + sumRows + '</tbody></table>' +
+      '<div class="sub">* สต็อกคงเหลือหลังหักคำขอทั้งหมดแล้ว</div>' +
+      (deliv.length ? '<div class="pb"></div><h2>2) แพ็กตามกล่อง (จัดส่ง) — เลขกล่องตรงกับ "ป้ายที่ n" บนใบแปะหน้ากล่อง</h2><table>' + head + '<tbody>' + boxRows(deliv, '') + '</tbody></table>' : '') +
+      (selfs.length ? '<div class="pb"></div><h2>3) ฝ่ายขายมารับเอง</h2><table>' + head.replace('กล่อง</th>', 'ที่</th>') + '<tbody>' + boxRows(selfs, 'R') + '</tbody></table>' : '') +
+      script + '</body></html>';
+  }
+
   function printShippingLabels() {
     fetchOrdersForExport('printLabelBtn', 'กำลังเตรียม...', function (orders, res) {
       const deliv = orders.filter(function (o) { return o.deliveryType !== 'self'; });
       const skipped = orders.length - deliv.length;
       if (deliv.length === 0) { showToast('ไม่มีคำขอแบบ "จัดส่ง" ตามเงื่อนไขที่เลือก (มีแต่รับเอง ' + skipped + ' รายการ)'); return; }
-      const list = mergeOrdersForLabels_(deliv);
+      const list = sortBoxes_(mergeOrdersForLabels_(deliv));
       const mergedN = deliv.length - list.length;
       if (skipped > 0 || mergedN > 0) showToast('พิมพ์ ' + list.length + ' ป้าย' + (mergedN > 0 ? ' (รวมคำขอของคนเดียวกัน ' + mergedN + ' คำขอ เป็นป้ายเดียว)' : '') + (skipped > 0 ? ' • ข้ามรายการรับเอง ' + skipped + ' รายการ' : ''));
       const sender = res.sender || {};
