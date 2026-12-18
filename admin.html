@@ -107,6 +107,15 @@
     .qr-warnbar { background: #fff3d6; color: #8a5200; border-radius: 10px; padding: 9px 12px; font-size: 13px; margin: 10px 0; }
     .qr-impact { background: #f1f6ff; border: 1px solid #d3e1fb; border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-top: 10px; }
     .qr-log { font-size: 12.5px; color: var(--text-mute); padding: 4px 0; border-top: 1px solid var(--border); }
+
+    /* ---- การ์ดคำขอแบบจัดกลุ่ม ---- */
+    .group-card { background: #fbfdff; }
+    .grp-chip { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 10px; border-radius: 99px; background: #e0ecff; color: #0b3d91; margin-left: 6px; }
+    .grp-sum { font-size: 14px; font-weight: 600; margin: 6px 0 2px; }
+    .grp-detail { margin: 8px 0 2px; }
+    .grp-detail > summary { cursor: pointer; font-size: 13px; color: var(--navy); font-weight: 600; padding: 4px 0; }
+    .grp-row { border-top: 1px dashed var(--border); padding: 8px 0; }
+    .grp-row .order-actions { margin-top: 6px; }
     /* ---- แลก/รับคืน ---- */
     .tab-btn[data-tab="exchange"]::before { content: "🔁"; }
     .xc-order { border: 2px solid var(--border); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; background: #fff; }
@@ -1032,6 +1041,7 @@
 <div id="shipModalOverlay" class="modal-overlay hidden">
   <div class="modal-sheet">
     <p class="modal-title">บันทึกการจัดส่ง <button class="modal-close" onclick="closeModal('shipModalOverlay')">✕</button></p>
+    <p class="helper-text" id="shipGroupNote" style="margin:0 0 6px;font-weight:600;color:#0b3d91;"></p>
     <p class="field-label" style="margin-top:0;">เลข Tracking *</p>
     <input class="field-input" id="shipTrackingNo">
     <p class="field-label">บริษัทขนส่ง *</p>
@@ -1079,6 +1089,7 @@
 <div id="cancelModalOverlay" class="modal-overlay hidden">
   <div class="modal-sheet">
     <p class="modal-title">ยกเลิกคำขอ <button class="modal-close" onclick="closeModal('cancelModalOverlay')">✕</button></p>
+    <p class="helper-text" id="cancelGroupNote" style="margin:0 0 6px;font-weight:600;color:#b3202b;"></p>
     <p class="field-label" style="margin-top:0;">เหตุผล *</p>
     <textarea class="field-textarea" id="cancelReason"></textarea>
     <div class="login-error" id="cancelError"></div>
@@ -2936,6 +2947,120 @@
     loadOrders(false);
   }
 
+  let orderGroups = {};
+  let shipTargetIds = null;
+  let cancelTargetIds = null;
+
+  function orderActionsHtml_(o) {
+    let actions = '';
+    if (o.status === 'รอตรวจสอบ') {
+      actions = '<button class="btn btn-primary btn-sm" onclick="approveOrder(\'' + o.orderId + '\')">✓ อนุมัติ</button>' +
+        '<button class="btn btn-outline btn-sm" onclick="openCancelModal(\'' + o.orderId + '\')">ยกเลิก</button>';
+    } else if (o.status === 'เตรียมเอกสาร') {
+      actions = (o.deliveryType === 'self'
+        ? '<button class="btn btn-primary btn-sm" onclick="confirmPickup(\'' + o.orderId + '\')">✅ ฝ่ายขายมารับแล้ว</button>'
+        : '<button class="btn btn-primary btn-sm" onclick="openShipModal(\'' + o.orderId + '\')">🚚 บันทึกจัดส่ง</button>') +
+        '<button class="btn btn-outline btn-sm" onclick="openCancelModal(\'' + o.orderId + '\')">ยกเลิก</button>';
+    } else if (o.status === 'จัดส่งแล้ว') {
+      actions = (o.carrier === 'รับด้วยตัวเอง')
+        ? '<span class="order-meta">✅ ฝ่ายขายมารับแล้ว</span>'
+        : '<span class="order-meta">🚚 ' + o.carrier + ' • Tracking: ' + o.trackingNo + '</span>';
+      actions += '<button class="btn btn-outline btn-sm" onclick="xcFromOrder(\'' + o.orderId + '\', \'' + o.userCode + '\')">🔁 แลก/รับคืน</button>';
+    } else {
+      actions = '<span class="order-meta">เหตุผล: ' + o.cancelReason + '</span>';
+    }
+    return actions;
+  }
+
+  function orderQty_(o) { return o.items.reduce(function (t, it) { return t + Number(it.qty || 0); }, 0); }
+  function orderItemsText_(o) { return o.items.map(function (it) { return it.brochureName + '(' + it.qty + ')'; }).join(', '); }
+
+  function buildSingleCard_(o) {
+    const itemsText = orderItemsText_(o);
+    const actions = orderActionsHtml_(o);
+    const checkbox = o.status === 'รอตรวจสอบ'
+      ? '<input type="checkbox" data-oid="' + o.orderId + '" style="margin-right:8px;" onchange="toggleSelectOrder(\'' + o.orderId + '\', this.checked)" ' + (selectedOrderIds[o.orderId] ? 'checked' : '') + '>'
+      : '';
+    const isSelf = o.deliveryType === 'self';
+    const card = document.createElement('div');
+    card.className = 'order-card ' + (isSelf ? 'is-self' : 'is-delivery');
+    card.innerHTML =
+      '<div class="order-top">' +
+        '<div>' + checkbox + '<span class="order-user">' + o.userName + '</span> <span class="order-id">(' + o.userCode + ')</span>' +
+          '<button class="mini-btn" title="คัดลอกรหัส" onclick="copyText(\'' + o.userCode + '\')">📋 คัดลอก</button>' +
+          '<button class="mini-btn accent" title="ดูโควต้าคงเหลือทันที" onclick="peekQuota(\'' + o.userCode + '\')">🔎 โควต้า</button></div>' +
+        '<div class="order-top-right">' +
+          '<span class="dlv-badge ' + (isSelf ? 'dlv-self' : 'dlv-delivery') + '">' + (isSelf ? '🏪 รับเอง' : '🚚 จัดส่ง') + '</span>' +
+          '<span class="status-badge ' + (STATUS_CLASS[o.status] || '') + '">' + o.status + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="order-meta">#' + o.orderId + ' • ' + (o.timestamp || '') + ' • ' + o.userBranch + ' • โทร ' + o.phone + '</div>' +
+      (isSelf ? '<div class="order-meta">ฝ่ายขายมารับเองที่สำนักงาน (ไม่ต้องจัดส่ง)</div>' : '<div class="order-meta">ที่อยู่: ' + o.address + '</div>') +
+      '<div class="order-items">' + itemsText + '</div>' +
+      (o.exchangeCount > 0 ? '<div class="order-meta" style="color:#0b3d91;font-weight:600;">🔁 แลก/รับคืนแล้ว ' + o.exchangeCount + ' ครั้ง (ดูรายละเอียดที่แท็บ "แลก/รับคืน")</div>' : '') +
+      '<div class="order-actions">' + actions + '</div>';
+    return card;
+  }
+
+  // รวมเฉพาะ "รอตรวจสอบ" และ "เตรียมเอกสาร": รหัสฝ่ายขายเดียวกัน + วิธีรับเดียวกัน + สถานะเดียวกัน
+  function groupKey_(o) {
+    return (o.status === 'รอตรวจสอบ' || o.status === 'เตรียมเอกสาร') ? o.userCode + '|' + o.deliveryType + '|' + o.status : null;
+  }
+
+  function buildGroupCard_(g, gid, wasOpen) {
+    const list = g.orders, first = list[0];
+    const isSelf = first.deliveryType === 'self';
+    const pending = first.status === 'รอตรวจสอบ';
+    const totalQty = list.reduce(function (t, o) { return t + orderQty_(o); }, 0);
+    const merged = {}, mergedOrder = [];
+    list.forEach(function (o) { o.items.forEach(function (it) {
+      if (!(it.brochureName in merged)) { merged[it.brochureName] = 0; mergedOrder.push(it.brochureName); }
+      merged[it.brochureName] += Number(it.qty || 0);
+    }); });
+    const mergedText = mergedOrder.map(function (n) { return n + ' ' + merged[n] + ' ใบ'; }).join(' • ');
+    const n = list.length;
+    let gActions;
+    if (pending) {
+      gActions = '<button class="btn btn-primary btn-sm" onclick="approveGroup(\'' + gid + '\')">✓ อนุมัติทั้ง ' + n + ' คำขอ</button>' +
+        '<button class="btn btn-outline btn-sm" onclick="cancelGroup(\'' + gid + '\')">ยกเลิกทั้งกลุ่ม</button>';
+    } else {
+      gActions = (isSelf
+        ? '<button class="btn btn-primary btn-sm" onclick="pickupGroup(\'' + gid + '\')">✅ ฝ่ายขายมารับแล้ว ทั้ง ' + n + ' คำขอ</button>'
+        : '<button class="btn btn-primary btn-sm" onclick="shipGroup(\'' + gid + '\')">🚚 บันทึกจัดส่งทั้ง ' + n + ' คำขอ (กล่องเดียว)</button>') +
+        '<button class="btn btn-outline btn-sm" onclick="cancelGroup(\'' + gid + '\')">ยกเลิกทั้งกลุ่ม</button>';
+    }
+    const allSel = pending && list.every(function (o) { return selectedOrderIds[o.orderId]; });
+    const checkbox = pending
+      ? '<input type="checkbox" data-gid="' + gid + '" style="margin-right:8px;" onchange="toggleSelectGroup(\'' + gid + '\', this.checked)" ' + (allSel ? 'checked' : '') + '>' : '';
+    const rows = list.map(function (o) {
+      const cb = pending ? '<input type="checkbox" data-oid="' + o.orderId + '" style="margin-right:8px;" onchange="toggleSelectOrder(\'' + o.orderId + '\', this.checked)" ' + (selectedOrderIds[o.orderId] ? 'checked' : '') + '>' : '';
+      return '<div class="grp-row"><div class="order-meta">' + cb + '#' + o.orderId + ' • ' + (o.timestamp || '') + ' • ' + orderQty_(o) + ' ใบ</div>' +
+        '<div class="order-items">' + orderItemsText_(o) + '</div>' +
+        '<div class="order-actions">' + orderActionsHtml_(o) + '</div></div>';
+    }).join('');
+    const card = document.createElement('div');
+    card.className = 'order-card group-card ' + (isSelf ? 'is-self' : 'is-delivery');
+    card.innerHTML =
+      '<div class="order-top">' +
+        '<div>' + checkbox + '<span class="order-user">' + first.userName + '</span> <span class="order-id">(' + first.userCode + ')</span>' +
+          '<span class="grp-chip">' + n + ' คำขอ</span>' +
+          '<button class="mini-btn" title="คัดลอกรหัส" onclick="copyText(\'' + first.userCode + '\')">📋 คัดลอก</button>' +
+          '<button class="mini-btn accent" title="ดูโควต้าคงเหลือทันที" onclick="peekQuota(\'' + first.userCode + '\')">🔎 โควต้า</button></div>' +
+        '<div class="order-top-right">' +
+          '<span class="dlv-badge ' + (isSelf ? 'dlv-self' : 'dlv-delivery') + '">' + (isSelf ? '🏪 รับเอง' : '🚚 จัดส่ง') + '</span>' +
+          '<span class="status-badge ' + (STATUS_CLASS[first.status] || '') + '">' + first.status + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="order-meta">' + first.userBranch + ' • โทร ' + first.phone + '</div>' +
+      (isSelf ? '<div class="order-meta">ฝ่ายขายมารับเองที่สำนักงาน (ไม่ต้องจัดส่ง)</div>' : '<div class="order-meta">ที่อยู่: ' + first.address + '</div>') +
+      '<div class="grp-sum">รวม ' + totalQty + ' ใบ จาก ' + n + ' คำขอ</div>' +
+      '<div class="order-items">' + mergedText + '</div>' +
+      '<details class="grp-detail"' + (wasOpen ? ' open' : '') + '><summary>ดูรายละเอียดทีละคำขอ</summary>' + rows + '</details>' +
+      '<div class="order-actions">' + gActions + '</div>';
+    card.querySelector('details').dataset.gk = g.key;
+    return card;
+  }
+
   function renderOrders(res, reset) {
     const wrap = document.getElementById('ordersList');
     const countText = document.getElementById('ordersCountText');
@@ -2950,55 +3075,89 @@
     countText.textContent = 'แสดง ' + ordersCache.length + ' จากทั้งหมด ' + res.totalCount + ' รายการ';
     countText.classList.remove('hidden');
 
-    if (reset) wrap.innerHTML = '';
+    // วาดใหม่ทั้งรายการทุกครั้ง (กลุ่มอาจข้ามหน้าที่โหลด) แต่จำกลุ่มที่กางไว้
+    const openKeys = {};
+    wrap.querySelectorAll('details[data-gk][open]').forEach(function (d) { openKeys[d.dataset.gk] = true; });
+    wrap.innerHTML = '';
+    orderGroups = {};
 
-    const newOrders = reset ? ordersCache : res.orders;
-    newOrders.forEach(function (o) {
-      const itemsText = o.items.map(function (it) { return it.brochureName + '(' + it.qty + ')'; }).join(', ');
-      let actions = '';
-      if (o.status === 'รอตรวจสอบ') {
-        actions = '<button class="btn btn-primary btn-sm" onclick="approveOrder(\'' + o.orderId + '\')">✓ อนุมัติ</button>' +
-          '<button class="btn btn-outline btn-sm" onclick="openCancelModal(\'' + o.orderId + '\')">ยกเลิก</button>';
-      } else if (o.status === 'เตรียมเอกสาร') {
-        actions = (o.deliveryType === 'self'
-          ? '<button class="btn btn-primary btn-sm" onclick="confirmPickup(\'' + o.orderId + '\')">✅ ฝ่ายขายมารับแล้ว</button>'
-          : '<button class="btn btn-primary btn-sm" onclick="openShipModal(\'' + o.orderId + '\')">🚚 บันทึกจัดส่ง</button>') +
-          '<button class="btn btn-outline btn-sm" onclick="openCancelModal(\'' + o.orderId + '\')">ยกเลิก</button>';
-      } else if (o.status === 'จัดส่งแล้ว') {
-        actions = (o.carrier === 'รับด้วยตัวเอง')
-          ? '<span class="order-meta">✅ ฝ่ายขายมารับแล้ว</span>'
-          : '<span class="order-meta">🚚 ' + o.carrier + ' • Tracking: ' + o.trackingNo + '</span>';
-        actions += '<button class="btn btn-outline btn-sm" onclick="xcFromOrder(\'' + o.orderId + '\', \'' + o.userCode + '\')">🔁 แลก/รับคืน</button>';
-      } else {
-        actions = '<span class="order-meta">เหตุผล: ' + o.cancelReason + '</span>';
-      }
-      const checkbox = o.status === 'รอตรวจสอบ'
-        ? '<input type="checkbox" style="margin-right:8px;" onchange="toggleSelectOrder(\'' + o.orderId + '\', this.checked)" ' + (selectedOrderIds[o.orderId] ? 'checked' : '') + '>'
-        : '';
-      const isSelf = o.deliveryType === 'self';
-      const card = document.createElement('div');
-      card.className = 'order-card ' + (isSelf ? 'is-self' : 'is-delivery');
-      card.innerHTML =
-        '<div class="order-top">' +
-          '<div>' + checkbox + '<span class="order-user">' + o.userName + '</span> <span class="order-id">(' + o.userCode + ')</span>' +
-            '<button class="mini-btn" title="คัดลอกรหัส" onclick="copyText(\'' + o.userCode + '\')">📋 คัดลอก</button>' +
-            '<button class="mini-btn accent" title="ดูโควต้าคงเหลือทันที" onclick="peekQuota(\'' + o.userCode + '\')">🔎 โควต้า</button></div>' +
-          '<div class="order-top-right">' +
-            '<span class="dlv-badge ' + (isSelf ? 'dlv-self' : 'dlv-delivery') + '">' + (isSelf ? '🏪 รับเอง' : '🚚 จัดส่ง') + '</span>' +
-            '<span class="status-badge ' + (STATUS_CLASS[o.status] || '') + '">' + o.status + '</span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="order-meta">#' + o.orderId + ' • ' + (o.timestamp || '') + ' • ' + o.userBranch + ' • โทร ' + o.phone + '</div>' +
-        (isSelf ? '<div class="order-meta">ฝ่ายขายมารับเองที่สำนักงาน (ไม่ต้องจัดส่ง)</div>' : '<div class="order-meta">ที่อยู่: ' + o.address + '</div>') +
-        '<div class="order-items">' + itemsText + '</div>' +
-        (o.exchangeCount > 0 ? '<div class="order-meta" style="color:#0b3d91;font-weight:600;">🔁 แลก/รับคืนแล้ว ' + o.exchangeCount + ' ครั้ง (ดูรายละเอียดที่แท็บ "แลก/รับคืน")</div>' : '') +
-        '<div class="order-actions">' + actions + '</div>';
-      wrap.appendChild(card);
+    const items = [], buckets = {};
+    ordersCache.forEach(function (o) {
+      const k = groupKey_(o);
+      if (!k) { items.push({ single: o }); return; }
+      if (!buckets[k]) { buckets[k] = { key: k, orders: [] }; items.push({ group: buckets[k] }); }
+      buckets[k].orders.push(o);
+    });
+    let gi = 0;
+    items.forEach(function (it) {
+      if (it.single) { wrap.appendChild(buildSingleCard_(it.single)); return; }
+      const g = it.group;
+      if (g.orders.length === 1) { wrap.appendChild(buildSingleCard_(g.orders[0])); return; }
+      const gid = 'g' + (gi++);
+      orderGroups[gid] = g.orders.map(function (o) { return o.orderId; });
+      wrap.appendChild(buildGroupCard_(g, gid, !!openKeys[g.key]));
     });
 
     const loadMoreWrap = document.getElementById('ordersLoadMoreWrap');
     resetBtnLoading(document.getElementById('ordersLoadMoreBtn'));
     loadMoreWrap.classList.toggle('hidden', !res.hasMore);
+  }
+
+  function toggleSelectGroup(gid, checked) {
+    (orderGroups[gid] || []).forEach(function (id) {
+      if (checked) selectedOrderIds[id] = true; else delete selectedOrderIds[id];
+    });
+    document.querySelectorAll('#ordersList input[data-oid]').forEach(function (cb) {
+      if ((orderGroups[gid] || []).indexOf(cb.dataset.oid) >= 0) cb.checked = checked;
+    });
+    updateBulkBar();
+  }
+
+  // รันทีละคำขอตามลำดับ (ไม่ยิงพร้อมกัน เพื่อไม่ชนกันตอนตัดสต็อก/เปลี่ยนสถานะ)
+  function seqRun_(ids, call, done) {
+    const out = { ok: 0, fail: [] };
+    (function next(i) {
+      if (i >= ids.length) { done(out); return; }
+      call(ids[i], function () { out.ok++; next(i + 1); }, function (err) { out.fail.push(ids[i] + ': ' + errMsg(err)); next(i + 1); });
+    })(0);
+  }
+  function groupResultToast_(label, r, total) {
+    showToast(r.fail.length === 0 ? label + ' ' + total + ' คำขอเรียบร้อย' : 'สำเร็จ ' + r.ok + ' จาก ' + total + ' คำขอ • ล้มเหลว: ' + r.fail.join(' | '));
+  }
+
+  function approveGroup(gid) {
+    const ids = orderGroups[gid] || []; if (!ids.length) return;
+    gasRun
+      .withSuccessHandler(function (res) {
+        const failed = res.results.filter(function (r) { return !r.ok; });
+        showToast(failed.length === 0 ? 'อนุมัติทั้งกลุ่ม ' + ids.length + ' คำขอเรียบร้อย' : 'สำเร็จบางส่วน มี ' + failed.length + ' คำขอที่ล้มเหลว');
+        loadOrders(true);
+      })
+      .withFailureHandler(function (err) { showToast(errMsg(err)); })
+      .api_admin_bulkApproveOrders({ adminUsername: adminUsername, adminPassword: adminPassword, orderIds: ids });
+  }
+  function cancelGroup(gid) {
+    const ids = orderGroups[gid] || []; if (!ids.length) return;
+    cancelTargetOrderId = null; cancelTargetIds = ids.slice();
+    document.getElementById('cancelReason').value = '';
+    document.getElementById('cancelError').textContent = '';
+    document.getElementById('cancelGroupNote').textContent = 'จะยกเลิกทั้ง ' + ids.length + ' คำขอของกลุ่มนี้ (สต็อกคืนอัตโนมัติ)';
+    document.getElementById('cancelModalOverlay').classList.remove('hidden');
+  }
+  function shipGroup(gid) {
+    const ids = orderGroups[gid] || []; if (!ids.length) return;
+    openShipModal(null, ids);
+  }
+  function pickupGroup(gid) {
+    const ids = orderGroups[gid] || []; if (!ids.length) return;
+    uiDialog({ title: 'ฝ่ายขายมารับแล้ว?', icon: '📦', okText: 'ยืนยันรับแล้ว ' + ids.length + ' คำขอ',
+      message: 'บันทึกว่าฝ่ายขายมารับโบรชัวร์ด้วยตัวเองเรียบร้อยทั้ง ' + ids.length + ' คำขอ (ไม่ต้องกรอก Tracking)' }).then(function (yes) {
+      if (!yes) return;
+      seqRun_(ids, function (id, ok, bad) {
+        gasRun.withSuccessHandler(ok).withFailureHandler(bad)
+          .api_admin_markShipped({ adminUsername: adminUsername, adminPassword: adminPassword, orderId: id });
+      }, function (r) { groupResultToast_('บันทึกรับของ', r, ids.length); loadOrders(true); });
+    });
   }
 
   function toggleSelectOrder(orderId, checked) {
@@ -3041,8 +3200,9 @@
         .api_admin_markShipped({ adminUsername: adminUsername, adminPassword: adminPassword, orderId: orderId });
     });
   }
-  function openShipModal(orderId) {
-    shipTargetOrderId = orderId;
+  function openShipModal(orderId, ids) {
+    shipTargetOrderId = orderId; shipTargetIds = ids || null;
+    document.getElementById('shipGroupNote').textContent = ids ? 'จะบันทึกเลข Tracking และขนส่งเดียวกันให้ทั้ง ' + ids.length + ' คำขอ (กล่องเดียว)' : '';
     document.getElementById('shipTrackingNo').value = '';
     document.getElementById('shipCarrier').value = '';
     document.getElementById('shipError').textContent = '';
@@ -3052,6 +3212,14 @@
     const trackingNo = document.getElementById('shipTrackingNo').value.trim();
     const carrier = document.getElementById('shipCarrier').value.trim();
     if (!trackingNo || !carrier) { document.getElementById('shipError').textContent = 'กรุณากรอกให้ครบ'; return; }
+    if (shipTargetIds) {
+      const ids = shipTargetIds.slice();
+      seqRun_(ids, function (id, ok, bad) {
+        gasRun.withSuccessHandler(ok).withFailureHandler(bad)
+          .api_admin_markShipped({ adminUsername: adminUsername, adminPassword: adminPassword, orderId: id, trackingNo: trackingNo, carrier: carrier });
+      }, function (r) { closeModal('shipModalOverlay'); shipTargetIds = null; groupResultToast_('บันทึกจัดส่ง', r, ids.length); loadOrders(true); });
+      return;
+    }
     gasRun
       .withSuccessHandler(function (res) { closeModal('shipModalOverlay'); showToast(res.message); loadOrders(true); })
       .withFailureHandler(function (err) { document.getElementById('shipError').textContent = errMsg(err); })
@@ -3059,7 +3227,8 @@
   }
 
   function openCancelModal(orderId) {
-    cancelTargetOrderId = orderId;
+    cancelTargetOrderId = orderId; cancelTargetIds = null;
+    document.getElementById('cancelGroupNote').textContent = '';
     document.getElementById('cancelReason').value = '';
     document.getElementById('cancelError').textContent = '';
     document.getElementById('cancelModalOverlay').classList.remove('hidden');
@@ -3067,6 +3236,14 @@
   function submitCancel() {
     const reason = document.getElementById('cancelReason').value.trim();
     if (!reason) { document.getElementById('cancelError').textContent = 'กรุณาระบุเหตุผล'; return; }
+    if (cancelTargetIds) {
+      const ids = cancelTargetIds.slice();
+      seqRun_(ids, function (id, ok, bad) {
+        gasRun.withSuccessHandler(ok).withFailureHandler(bad)
+          .api_admin_cancelOrder({ adminUsername: adminUsername, adminPassword: adminPassword, orderId: id, reason: reason });
+      }, function (r) { closeModal('cancelModalOverlay'); cancelTargetIds = null; groupResultToast_('ยกเลิก', r, ids.length); loadOrders(true); });
+      return;
+    }
     gasRun
       .withSuccessHandler(function (res) { closeModal('cancelModalOverlay'); showToast(res.message); loadOrders(true); })
       .withFailureHandler(function (err) { document.getElementById('cancelError').textContent = errMsg(err); })
@@ -3811,7 +3988,7 @@
       const rc = (sender && (sender.recipientCompany || sender.company)) || '';
       const orgLine = opt.showOrg ? [rc, o.userBranch].filter(Boolean).join(' ') : '';
       const nameLine = (opt.showOrg && o.userPosition ? escHtml(o.userPosition) + ' ' : '') + escHtml(withKhun(o.recipientName));
-      const items = opt.showItems
+      const items = (opt.showItems || o.orderCount > 1)
         ? '<div class="items">รายการ: ' + o.items.map(function (it) { return escHtml(it.brochureName) + ' × ' + escHtml(it.qty); }).join(' , ') + '</div>' : '';
       return '<div class="label' + (lay.side ? ' side' : '') + '">' +
         '<div class="top">' + senderHtml + bannerHtml + problemHtml + '</div>' +
@@ -3823,7 +4000,7 @@
           items +
           (o.deliveryNote ? '<div class="items">หมายเหตุ: ' + escHtml(o.deliveryNote) + '</div>' : '') +
         '</div>' +
-        '<div class="foot">#' + escHtml(o.orderId) + ' • ป้ายที่ ' + (idx + 1) + '/' + total + '</div>' +
+        '<div class="foot">' + (o.orderCount > 1 ? 'รวม ' + o.orderCount + ' คำขอ: ' + escHtml(o.orderIds.join(', ')) : '#' + escHtml(o.orderId)) + ' • ป้ายที่ ' + (idx + 1) + '/' + total + '</div>' +
       '</div>';
     }).join('');
 
@@ -3875,12 +4052,37 @@
     w.document.open(); w.document.write(html); w.document.close();
   }
 
+  // คนเดียวกัน (รหัสเดียวกัน) ส่งไปที่เดียวกัน = กล่องเดียว: รวมเป็นป้ายเดียว รายการโบรชัวร์รวมยอดตามชื่อ
+  function mergeOrdersForLabels_(list) {
+    const byUser = {}, out = [];
+    list.forEach(function (o) {
+      const k = o.userCode + '|' + (o.address || '') + '|' + (o.recipientName || '');
+      if (!byUser[k]) {
+        const c = Object.assign({}, o);
+        c.orderCount = 1; c.orderIds = [o.orderId];
+        c.items = o.items.map(function (it) { return { brochureName: it.brochureName, qty: Number(it.qty || 0) }; });
+        byUser[k] = c; out.push(c); return;
+      }
+      const c = byUser[k];
+      c.orderCount++; c.orderIds.push(o.orderId);
+      o.items.forEach(function (it) {
+        const hit = c.items.find(function (x) { return x.brochureName === it.brochureName; });
+        if (hit) hit.qty += Number(it.qty || 0); else c.items.push({ brochureName: it.brochureName, qty: Number(it.qty || 0) });
+      });
+      if (o.phone && String(c.phone || '').indexOf(o.phone) < 0) c.phone = (c.phone ? c.phone + ' / ' : '') + o.phone;
+      if (o.deliveryNote && (c.deliveryNote || '').indexOf(o.deliveryNote) < 0) c.deliveryNote = (c.deliveryNote ? c.deliveryNote + ' / ' : '') + o.deliveryNote;
+    });
+    return out;
+  }
+
   function printShippingLabels() {
     fetchOrdersForExport('printLabelBtn', 'กำลังเตรียม...', function (orders, res) {
-      const list = orders.filter(function (o) { return o.deliveryType !== 'self'; });
-      const skipped = orders.length - list.length;
-      if (list.length === 0) { showToast('ไม่มีคำขอแบบ "จัดส่ง" ตามเงื่อนไขที่เลือก (มีแต่รับเอง ' + skipped + ' รายการ)'); return; }
-      if (skipped > 0) showToast('พิมพ์เฉพาะแบบจัดส่ง ' + list.length + ' ป้าย • ข้ามรายการรับเอง ' + skipped + ' รายการ');
+      const deliv = orders.filter(function (o) { return o.deliveryType !== 'self'; });
+      const skipped = orders.length - deliv.length;
+      if (deliv.length === 0) { showToast('ไม่มีคำขอแบบ "จัดส่ง" ตามเงื่อนไขที่เลือก (มีแต่รับเอง ' + skipped + ' รายการ)'); return; }
+      const list = mergeOrdersForLabels_(deliv);
+      const mergedN = deliv.length - list.length;
+      if (skipped > 0 || mergedN > 0) showToast('พิมพ์ ' + list.length + ' ป้าย' + (mergedN > 0 ? ' (รวมคำขอของคนเดียวกัน ' + mergedN + ' คำขอ เป็นป้ายเดียว)' : '') + (skipped > 0 ? ' • ข้ามรายการรับเอง ' + skipped + ' รายการ' : ''));
       const sender = res.sender || {};
       if (!(sender.dept || sender.company || sender.address || sender.contact)) {
         showToast('ยังไม่ได้ตั้งข้อมูลผู้ส่ง (ตั้งค่า → ข้อมูลผู้ส่ง) — พิมพ์เฉพาะส่วนผู้รับไปก่อน');
