@@ -95,6 +95,34 @@
     .order-user { font-size: 14px; font-weight: 700; color: var(--navy); }
 
 
+
+    /* ---- เคาน์เตอร์รับเอง ---- */
+    .tab-btn[data-tab="counter"]::before { content: "🏪"; }
+    .ct-wrap { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .ct-wrap .ct-right { display: none; }
+    .ct-wrap.open .ct-left { display: none; }
+    .ct-wrap.open .ct-right { display: block; }
+    .ct-back { display: inline-block; margin-bottom: 8px; }
+    @media (min-width: 900px) {
+      .ct-wrap { grid-template-columns: minmax(280px, 360px) 1fr; align-items: start; }
+      .ct-wrap .ct-right, .ct-wrap.open .ct-left { display: block; }
+      .ct-back { display: none; }
+    }
+    .ct-person { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 2px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 8px; cursor: pointer; background: #fff; }
+    .ct-person.sel { border-color: var(--navy); background: #f3f7ff; }
+    .ct-person .nm { font-weight: 700; font-size: 16px; }
+    .ct-person .sub { font-size: 12.5px; color: var(--text-mute); }
+    .ct-name { font-size: 22px; font-weight: 700; line-height: 1.25; }
+    .ct-sum { background: #eef3fb; border-radius: 12px; padding: 8px 12px; margin: 10px 0; font-size: 14px; font-weight: 600; }
+    .ct-item { display: flex; align-items: center; gap: 14px; border: 2px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 10px; cursor: pointer; background: #fff; user-select: none; -webkit-tap-highlight-color: transparent; }
+    .ct-item .tick { flex: 0 0 34px; width: 34px; height: 34px; border: 3px solid #5a6578; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; color: #fff; }
+    .ct-item.done { background: #eaf8ef; border-color: #7fcf9b; }
+    .ct-item.done .tick { background: #1e9a55; border-color: #1e9a55; }
+    .ct-item .bn { font-size: 18px; font-weight: 700; line-height: 1.3; }
+    .ct-item .pk { font-size: 24px; font-weight: 800; color: #0b3d91; line-height: 1.2; }
+    .ct-item .pc { font-size: 13px; color: var(--text-mute); }
+    .ct-item.done .pk, .ct-item.done .bn { opacity: .55; }
+    .ct-go { width: 100%; padding: 16px; font-size: 18px; margin-top: 6px; }
     /* ---- สิทธิ์ตำแหน่ง ---- */
     .tab-btn[data-tab="qrules"]::before { content: "🏷️"; }
     .qr-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -552,6 +580,7 @@
     <div class="tabbar">
       <div class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">ภาพรวม</div>
       <div class="tab-btn" data-tab="orders" onclick="switchTab('orders')">คำขอเบิก</div>
+      <div class="tab-btn" data-tab="counter" onclick="switchTab('counter')">เคาน์เตอร์รับเอง</div>
       <div class="tab-btn" data-tab="quota" onclick="switchTab('quota')">ตรวจโควต้า</div>
       <div class="tab-btn" data-tab="exchange" onclick="switchTab('exchange')">แลก/รับคืน</div>
       <div class="tab-btn" data-tab="qrules" onclick="switchTab('qrules')">สิทธิ์ตำแหน่ง</div>
@@ -709,6 +738,23 @@
         </div>
         <p class="result-count-text" id="quotaCountText"></p>
         <div id="quotaResults"><p class="empty-state">กรอกรหัส ชื่อ หรือนามสกุล แล้วกด "ค้นหา" เพื่อตรวจโควต้าคงเหลือ</p></div>
+      </div>
+
+      <!-- ---- เคาน์เตอร์รับเอง ---- -->
+      <div id="tab-counter" class="hidden">
+        <div id="ctWrap" class="ct-wrap">
+          <div class="ct-left">
+            <div class="card">
+              <p class="section-title" style="margin-bottom:8px;">เคาน์เตอร์รับเอง</p>
+              <div class="filter-row">
+                <input class="field-input" id="ctSearch" inputmode="search" style="font-size:16px;height:46px;" placeholder="รหัส 8 หลัก / ชื่อ / สาขา" oninput="ctRenderList()">
+                <button class="btn btn-outline btn-sm" style="flex:0 0 auto;" onclick="ctLoad()">↻ รีเฟรช</button>
+              </div>
+              <div id="ctList" style="margin-top:12px;"><p class="empty-state">กำลังโหลด...</p></div>
+            </div>
+          </div>
+          <div class="ct-right"><div class="card" id="ctDetail"><p class="empty-state">เลือกฝ่ายขายทางซ้ายเพื่อดูรายการที่ต้องเตรียม</p></div></div>
+        </div>
       </div>
 
       <!-- ---- สิทธิ์และโควต้าตามตำแหน่ง ---- -->
@@ -1568,17 +1614,182 @@
     document.querySelectorAll('.tab-btn').forEach(function (el) {
       el.classList.toggle('active', el.dataset.tab === tab);
     });
-    ['dashboard', 'orders', 'quota', 'exchange', 'qrules', 'stock', 'dept', 'reports', 'settings', 'import', 'admins', 'backup'].forEach(function (t) {
+    ['dashboard', 'orders', 'counter', 'quota', 'exchange', 'qrules', 'stock', 'dept', 'reports', 'settings', 'import', 'admins', 'backup'].forEach(function (t) {
       document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
     });
     if (tab === 'dashboard') { loadDashboard(); loadInsights(false); }
     if (tab === 'exchange') xcOpen();
     if (tab === 'qrules') qrLoad();
+    if (tab === 'counter') ctLoad();
     if (tab === 'stock') loadStock();
     if (tab === 'dept') searchDept();
     if (tab === 'settings') { loadSettings(); loadBranchRegions(); }
     if (tab === 'admins') loadAdmins();
     if (tab === 'backup') loadBackups();
+  }
+
+  // ===================== เคาน์เตอร์รับเอง =====================
+  // ติ๊กตอนหยิบ = ตัวช่วยบนหน้าจอเท่านั้น ไม่บันทึกลงระบบ
+  let ct = { people: {}, order: [], step: {}, dup: {}, sel: null, ticks: {}, busy: false };
+  function ctAuth(extra) { return Object.assign({ adminUsername: adminUsername, adminPassword: adminPassword }, extra || {}); }
+
+  function ctLoad() {
+    document.getElementById('ctList').innerHTML = '<p class="empty-state">กำลังโหลด...</p>';
+    let pending = 3; const got = {};
+    const done = function () {
+      if (--pending > 0) return;
+      if (got.err) { document.getElementById('ctList').innerHTML = '<p class="empty-state" style="color:var(--red);">' + escHtml(got.err) + '</p>'; return; }
+      ct.step = {}; ct.dup = {};
+      got.brochures.forEach(function (b) { if (b.name in ct.step) ct.dup[b.name] = true; ct.step[b.name] = Number(b.unitStep) || 0; });
+      const people = {};
+      const add = function (list, kind) {
+        list.forEach(function (o) {
+          const p = people[o.userCode] || (people[o.userCode] = { code: o.userCode, name: (o.userName || '').trim(), branch: o.userBranch || '', position: o.userPosition || '', ready: [], waiting: [], deliv: 0 });
+          if (o.deliveryType !== 'self') { p.deliv++; return; }
+          p[kind].push(o);
+        });
+      };
+      add(got.prep, 'ready'); add(got.pend, 'waiting');
+      ct.people = people;
+      ct.order = Object.keys(people).filter(function (c) { return people[c].ready.length || people[c].waiting.length; })
+        .sort(function (a, b) {
+          const pa = people[a], pb = people[b];
+          if (!!pa.ready.length !== !!pb.ready.length) return pa.ready.length ? -1 : 1;
+          return String(pa.branch).localeCompare(String(pb.branch), 'th') || String(pa.name).localeCompare(String(pb.name), 'th');
+        });
+      if (ct.sel && !people[ct.sel]) ct.sel = null;
+      if (ct.sel && !(people[ct.sel].ready.length || people[ct.sel].waiting.length)) ct.sel = null;
+      ctRenderList(); ctRenderDetail();
+    };
+    const fail = function (err) { got.err = errMsg(err); done(); };
+    gasRun.withSuccessHandler(function (r) { got.prep = r.orders; done(); }).withFailureHandler(fail)
+      .api_admin_getOrdersForExport(ctAuth({ status: 'เตรียมเอกสาร' }));
+    gasRun.withSuccessHandler(function (r) { got.pend = r.orders; done(); }).withFailureHandler(fail)
+      .api_admin_getOrdersForExport(ctAuth({ status: 'รอตรวจสอบ' }));
+    gasRun.withSuccessHandler(function (r) { got.brochures = r; done(); }).withFailureHandler(fail)
+      .api_admin_getBrochures(ctAuth());
+  }
+
+  function ctRenderList() {
+    const q = document.getElementById('ctSearch').value.trim().toLowerCase();
+    const match = function (p) { return !q || (p.code + ' ' + p.name + ' ' + p.branch).toLowerCase().indexOf(q) >= 0; };
+    const ready = ct.order.filter(function (c) { return ct.people[c].ready.length && match(ct.people[c]); });
+    const wait = ct.order.filter(function (c) { return !ct.people[c].ready.length && match(ct.people[c]); });
+    const card = function (c) {
+      const p = ct.people[c], n = p.ready.length || p.waiting.length;
+      const sub = p.ready.length ? p.ready.length + ' คำขอ • ' + ctPackTotal_(p.ready) : 'ยังรอตรวจสอบ ' + p.waiting.length + ' คำขอ';
+      return '<div class="ct-person ' + (ct.sel === c ? 'sel' : '') + '" onclick="ctSelect(\'' + escHtml(c) + '\')"><div><div class="nm">' + escHtml(p.name || c) + '</div><div class="sub">' + escHtml(c) + ' • ' + escHtml(p.branch) + ' • ' + sub + '</div></div><span style="font-size:20px;color:var(--text-mute);">›</span></div>';
+    };
+    let h = '';
+    if (ready.length) h += '<p class="helper-text" style="margin:0 0 6px;font-weight:700;">รอรับของ (' + ready.length + ' คน)</p>' + ready.map(card).join('');
+    if (wait.length) h += '<p class="helper-text" style="margin:12px 0 6px;">ยังไม่อนุมัติ (' + wait.length + ' คน)</p>' + wait.map(card).join('');
+    document.getElementById('ctList').innerHTML = h || '<p class="empty-state">' + (q ? 'ไม่พบรายการที่ตรงกับคำค้น' : 'ตอนนี้ไม่มีคำขอรับเองที่รอรับของ') + '</p>';
+  }
+
+  function ctPackText_(name, qty) {
+    const s = ct.step[name];
+    return (s > 0 && !ct.dup[name] && qty >= s && qty % s === 0) ? { main: (qty / s) + ' ห่อ', sub: qty.toLocaleString('en-US') + ' ใบ' } : { main: qty.toLocaleString('en-US') + ' ใบ', sub: '' };
+  }
+  function ctMerge_(orders) {
+    const m = {}, names = [];
+    orders.forEach(function (o) { o.items.forEach(function (it) {
+      if (!(it.brochureName in m)) { m[it.brochureName] = 0; names.push(it.brochureName); }
+      m[it.brochureName] += Number(it.qty || 0);
+    }); });
+    return names.map(function (n) { return { name: n, qty: m[n] }; });
+  }
+  function ctPackTotal_(orders) {
+    const items = ctMerge_(orders); let packs = 0, pieces = 0, loose = false;
+    items.forEach(function (i) { pieces += i.qty; const s = ct.step[i.name]; if (s > 0 && !ct.dup[i.name] && i.qty % s === 0) packs += i.qty / s; else loose = true; });
+    return loose ? pieces.toLocaleString('en-US') + ' ใบ' : packs + ' ห่อ (' + pieces.toLocaleString('en-US') + ' ใบ)';
+  }
+
+  function ctSelect(code) {
+    ct.sel = code; ctRenderList(); ctRenderDetail();
+    document.getElementById('ctWrap').classList.add('open');
+    window.scrollTo(0, 0);
+  }
+  function ctBack() { document.getElementById('ctWrap').classList.remove('open'); ct.sel = null; ctRenderList(); ctRenderDetail(); }
+
+  function ctRenderDetail() {
+    const box = document.getElementById('ctDetail');
+    const p = ct.sel && ct.people[ct.sel];
+    if (!p) { box.innerHTML = '<p class="empty-state">เลือกฝ่ายขายทางซ้ายเพื่อดูรายการที่ต้องเตรียม</p>'; document.getElementById('ctWrap').classList.remove('open'); return; }
+    let h = '<button class="btn btn-outline btn-sm ct-back" onclick="ctBack()">← กลับ</button>' +
+      '<div class="ct-name">' + escHtml(p.name || p.code) + '</div>' +
+      '<div class="helper-text" style="font-size:14px;">' + escHtml(p.code) + ' • ' + escHtml(p.position) + ' • ' + escHtml(p.branch) + '</div>';
+    if (p.waiting.length) {
+      h += '<div class="qr-warnbar">⚠ มีคำขอรับเองที่ <b>ยังรอตรวจสอบ</b> อีก ' + p.waiting.length + ' คำขอ (ยังไม่อนุมัติ จึงยังไม่อยู่ในรายการเตรียมของด้านล่าง)' +
+        ' <button class="btn btn-outline btn-sm" style="margin-left:6px;" onclick="ctApprove()">✓ อนุมัติคำขอเหล่านี้</button></div>';
+    }
+    if (p.deliv) h += '<div class="qr-warnbar">ℹ มีคำขอแบบจัดส่งของคนนี้อีก ' + p.deliv + ' คำขอ (ไม่รวมในหน้านี้)</div>';
+    if (!p.ready.length) {
+      h += '<p class="empty-state">ยังไม่มีคำขอที่อนุมัติแล้วสำหรับรับของ</p>';
+    } else {
+      const items = ctMerge_(p.ready);
+      h += '<div class="ct-sum" id="ctSum"></div>';
+      h += items.map(function (it, i) {
+        const k = p.code + '|' + it.name, t = ctPackText_(it.name, it.qty);
+        return '<div class="ct-item ' + (ct.ticks[k] ? 'done' : '') + '" data-k="' + escHtml(k) + '" onclick="ctTick(this)">' +
+          '<div class="tick">' + (ct.ticks[k] ? '✓' : '') + '</div><div><div class="bn">' + escHtml(it.name) + '</div><div class="pk">' + escHtml(t.main) + '</div>' + (t.sub ? '<div class="pc">' + escHtml(t.sub) + '</div>' : '') + '</div></div>';
+      }).join('');
+      h += '<button class="btn btn-primary ct-go" onclick="ctHandover()">✓ ฝ่ายขายมารับแล้ว (' + p.ready.length + ' คำขอ)</button>';
+      h += '<details class="grp-detail"><summary>ดูรายละเอียดทีละคำขอ</summary>' + p.ready.map(function (o) {
+        return '<div class="grp-row"><div class="order-meta">#' + escHtml(o.orderId) + ' • ' + escHtml(o.timestamp || '') + '</div><div class="order-items">' + escHtml(o.items.map(function (it) { return it.brochureName + '(' + it.qty + ')'; }).join(', ')) + '</div></div>';
+      }).join('') + '</details>';
+      h += '<p class="helper-text">ช่องติ๊กใช้ช่วยเช็กบนหน้าจอเท่านั้น ไม่บันทึกลงระบบ</p>';
+    }
+    box.innerHTML = h;
+    ctUpdateSum();
+  }
+
+  function ctUpdateSum() {
+    const p = ct.sel && ct.people[ct.sel], el = document.getElementById('ctSum'); if (!p || !el) return;
+    const items = ctMerge_(p.ready);
+    const left = items.filter(function (it) { return !ct.ticks[p.code + '|' + it.name]; }).length;
+    el.textContent = 'รวม ' + p.ready.length + ' คำขอ • ' + ctPackTotal_(p.ready) + ' • ' + (left ? 'เหลือหยิบ ' + left + ' รายการ' : 'หยิบครบแล้ว ✓');
+    el.style.background = left ? '' : '#eaf8ef';
+  }
+  function ctTick(el) {
+    const k = el.dataset.k;
+    if (ct.ticks[k]) delete ct.ticks[k]; else ct.ticks[k] = true;
+    el.classList.toggle('done', !!ct.ticks[k]);
+    el.querySelector('.tick').textContent = ct.ticks[k] ? '✓' : '';
+    ctUpdateSum();
+  }
+
+  function ctApprove() {
+    const p = ct.people[ct.sel]; if (!p || !p.waiting.length) return;
+    const ids = p.waiting.map(function (o) { return o.orderId; });
+    gasRun
+      .withSuccessHandler(function (res) {
+        const failed = res.results.filter(function (r) { return !r.ok; });
+        showToast(failed.length ? 'อนุมัติสำเร็จบางส่วน ล้มเหลว ' + failed.length + ' คำขอ' : 'อนุมัติ ' + ids.length + ' คำขอแล้ว');
+        ctLoad();
+      })
+      .withFailureHandler(function (err) { showToast(errMsg(err)); })
+      .api_admin_bulkApproveOrders(ctAuth({ orderIds: ids }));
+  }
+
+  function ctHandover() {
+    const p = ct.people[ct.sel]; if (!p || !p.ready.length || ct.busy) return;
+    const items = ctMerge_(p.ready);
+    const left = items.filter(function (it) { return !ct.ticks[p.code + '|' + it.name]; }).length;
+    uiDialog({ title: 'ฝ่ายขายมารับแล้ว?', icon: '📦', okText: 'ยืนยันรับแล้ว ' + p.ready.length + ' คำขอ',
+      message: 'บันทึกว่า ' + (p.name || p.code) + ' มารับโบรชัวร์ครบทั้ง ' + p.ready.length + ' คำขอ' + (left ? '\n(ยังไม่ได้ติ๊กหยิบ ' + left + ' รายการ)' : '') }).then(function (yes) {
+      if (!yes) return;
+      const ids = p.ready.map(function (o) { return o.orderId; });
+      ct.busy = true;
+      seqRun_(ids, function (id, ok, bad) {
+        gasRun.withSuccessHandler(ok).withFailureHandler(bad).api_admin_markShipped(ctAuth({ orderId: id }));
+      }, function (r) {
+        ct.busy = false;
+        groupResultToast_('บันทึกรับของ', r, ids.length);
+        items.forEach(function (it) { delete ct.ticks[p.code + '|' + it.name]; });
+        ct.sel = null; document.getElementById('ctWrap').classList.remove('open');
+        ctLoad();
+      });
+    });
   }
 
   // ===================== สิทธิ์และโควต้าตามตำแหน่ง =====================
